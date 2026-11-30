@@ -100,6 +100,16 @@
   .empty p{ font-size:19.1px; line-height:1.6; margin:0; }
 
   .order-list{ display:flex; flex-direction:column; gap:14px; }
+  /* 一排多張訂單（由左到右）：畫面變寬，訂單用格子排；上面的按鈕、搜尋列維持原本寬度 */
+  body.cols-2 main, body.cols-3 main{ max-width:none; }
+  body.cols-2 main > *:not(#listArea), body.cols-3 main > *:not(#listArea){ max-width:680px; margin-left:auto; margin-right:auto; }
+  body.cols-2 #listArea > *:not(#orderList), body.cols-3 #listArea > *:not(#orderList){ max-width:900px; margin-left:auto; margin-right:auto; }
+  @media (min-width:760px){
+    body.cols-2 #orderList, body.cols-3 #orderList{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:start; gap:14px; }
+  }
+  @media (min-width:1100px){
+    body.cols-3 #orderList{ grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  }
 
   .order-card{ background:var(--panel); border:1.5px solid var(--line); border-radius:12px; padding:14px; }
   .order-card-top{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
@@ -2931,7 +2941,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.11.30-2';
+const APP_VERSION = '2026.11.30-3';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -6238,8 +6248,13 @@ function renderList(){
   }catch(e){ console.error(e); }
 }
 // ---- 📄 分頁：一頁只放幾張訂單（預設 5 張），眼睛比較不會花 ----
-let ordersPerPage = 5;
-try{ const v = localStorage.getItem('ordersPerPage'); if(v !== null) ordersPerPage = parseInt(v, 10) || 0; }catch(e){}
+let ordersPerPage = 6;
+try{ const v = localStorage.getItem('ordersPerPage2'); if(v !== null) ordersPerPage = parseInt(v, 10) || 0; }catch(e){}
+// 一排放幾張訂單（由左到右）：預設 3 張；螢幕不夠寬會自動變少（iPad 直拿 2 張、手機 1 張）
+let ordersCols = 3;
+try{ const v = localStorage.getItem('ordersCols'); if(v !== null) ordersCols = Math.min(3, Math.max(1, parseInt(v, 10) || 3)); }catch(e){}
+function applyOrdersCols(){ document.body.classList.remove('cols-1','cols-2','cols-3'); document.body.classList.add('cols-' + ordersCols); }
+applyOrdersCols();
 let listPage = 0, listPageKey = '', pageOrderIds = [], allPageOrderIds = [];
 function pagerHtml(total, pages, pos){
   if(!total) return '';
@@ -6248,10 +6263,18 @@ function pagerHtml(total, pages, pos){
     '<button type="button" class="pg-btn" data-pg="prev"' + (listPage <= 0 ? ' disabled' : '') + '>‹ 上一頁</button>' +
     '<span class="pg-info">第 <b>' + (listPage + 1) + '</b> / ' + pages + ' 頁<small>（共 ' + total + ' 張單）</small></span>' +
     '<button type="button" class="pg-btn" data-pg="next"' + (listPage >= pages - 1 ? ' disabled' : '') + '>下一頁 ›</button>' +
-    (pos === 'top' ? '<label class="pg-size">每頁 <select class="pg-size-sel">' + opts + '</select></label>' : '') +
+    (pos === 'top' ? '<label class="pg-size">每頁 <select class="pg-size-sel">' + opts + '</select></label>' + colsSelHtml() : '') +
   '</div>';
 }
+function colsSelHtml(){
+  return '<label class="pg-size">一排 <select class="pg-cols-sel">' + [1,2,3].map(n=> '<option value="' + n + '"' + (n === ordersCols ? ' selected' : '') + '>' + n + ' 張</option>').join('') + '</select></label>';
+}
 function wirePager(root){
+  root.querySelectorAll('.pg-cols-sel').forEach(sel=> sel.onchange = ()=>{
+    ordersCols = parseInt(sel.value, 10) || 1;
+    try{ localStorage.setItem('ordersCols', String(ordersCols)); }catch(e){}
+    applyOrdersCols(); renderList();
+  });
   root.querySelectorAll('.pg-btn').forEach(b=> b.onclick = ()=>{
     listPage += b.dataset.pg === 'next' ? 1 : -1;
     renderList();
@@ -6260,7 +6283,7 @@ function wirePager(root){
   });
   root.querySelectorAll('.pg-size-sel').forEach(sel=> sel.onchange = ()=>{
     ordersPerPage = parseInt(sel.value, 10) || 0;
-    try{ localStorage.setItem('ordersPerPage', String(ordersPerPage)); }catch(e){}
+    try{ localStorage.setItem('ordersPerPage2', String(ordersPerPage)); }catch(e){}
     listPage = 0; renderList();
   });
 }
@@ -6326,7 +6349,7 @@ function renderListInner(){
   const pageOrders = matchingOrders.slice(listPage * per, (listPage + 1) * per);
   pageOrderIds = pageOrders.map(o=> o.id);
   const showPager = ordersPerPage > 0 ? pages > 1 : false;
-  const pagerTop = (ordersPerPage > 0 && matchingOrders.length) ? pagerHtml(matchingOrders.length, pages, 'top') : '<div class="pager pager-top"><span class="pg-info">共 ' + matchingOrders.length + ' 張單</span><label class="pg-size">每頁 <select class="pg-size-sel">' + [4,5,6,0].map(n=> '<option value="' + n + '"' + (n === ordersPerPage ? ' selected' : '') + '>' + (n ? n + ' 張' : '全部') + '</option>').join('') + '</select></label></div>';
+  const pagerTop = (ordersPerPage > 0 && matchingOrders.length) ? pagerHtml(matchingOrders.length, pages, 'top') : '<div class="pager pager-top"><span class="pg-info">共 ' + matchingOrders.length + ' 張單</span><label class="pg-size">每頁 <select class="pg-size-sel">' + [4,5,6,0].map(n=> '<option value="' + n + '"' + (n === ordersPerPage ? ' selected' : '') + '>' + (n ? n + ' 張' : '全部') + '</option>').join('') + '</select></label>' + colsSelHtml() + '</div>';
 
   listEl.innerHTML = zoneListHtml(matchingOrders) + refillBatchBarHtml() + '<div id="orderPagerWrap"' + (zoneListOnlyActive() ? ' style="display:none;"' : '') + '>' + pagerTop + '</div><div class="order-list" id="orderList"' + (zoneListOnlyActive() ? ' style="display:none;"' : '') + '></div>' +
     (showPager ? '<div id="orderPagerBottom"' + (zoneListOnlyActive() ? ' style="display:none;"' : '') + '>' + pagerHtml(matchingOrders.length, pages, 'bottom') + '</div>' : '');
