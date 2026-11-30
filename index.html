@@ -2941,7 +2941,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.11.30-3';
+const APP_VERSION = '2026.11.30-4';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -4625,7 +4625,8 @@ function renderTabs(){
 }
 
 // ---- 🏭 產線生產清單：排程生產／充填包裝選了某一條產線時，最上面列出這條線「所有訂單的品項」在同一個表 ----
-let zoneListOpen = true;
+let zoneListOpen = false;   // 清單預設收起來（2026.11.30）；換標籤頁、換產線也會再收起來
+let zoneListLastKey = '';
 let zoneListOnly = false; // 只看清單（把下面的訂單卡藏起來）
 try{ zoneListOnly = localStorage.getItem('zoneListOnly') === '1'; }catch(e){}
 function zoneListActive(){ return ((currentTab === 'labeling' || currentTab === 'refill') && !!currentZoneFilter) || currentTab === 'boxing' || currentTab === 'shipped'; }   // 裝箱確認、出貨確認：不用選產線，直接有整頁清單
@@ -4657,6 +4658,9 @@ function zoneListHtml(matchingOrders){
     return done(it) ? '<span class="zl-ok">✓ 已填</span>' : '<span class="zl-no">未填</span>';
   };
   const listTitle = isBS ? ('📦 ' + STATUS_LABEL[currentTab]) : ('🏭 ' + escapeHtml(currentZoneFilter));
+  const zlKey = currentTab + '|' + (currentZoneFilter || '');
+  if(zlKey !== zoneListLastKey){ zoneListLastKey = zlKey; zoneListOpen = false; }
+  if(zoneListOnly) zoneListOpen = true;   // 勾了「只看清單」就一定打開，不然畫面會是空的
   return '<div class="zone-list' + (zoneListOpen ? ' open' : '') + '">' +
     '<div class="zl-head"><button type="button" class="zl-toggle">' + (zoneListOpen ? '▾' : '▸') + ' ' + listTitle + '　全部品項 <b>' + rows.length + '</b> 項・<b>' + matchingOrders.length + '</b> 張單</button>' +
       '<label class="zl-only"><input type="checkbox" class="zl-only-cb"' + (zoneListOnly ? ' checked' : '') + '> 只看清單</label></div>' +
