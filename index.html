@@ -811,7 +811,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .sh-row{ display:grid; grid-template-columns:minmax(120px,2fr) repeat(5, minmax(70px,1fr)); gap:8px; align-items:center; padding:9px 10px; border-top:1px solid var(--line); font-size:15px; cursor:pointer; }
 .sh-row > span{ display:flex; flex-direction:column; } .sh-row small{ font-size:12px; color:var(--ink-dim); }
 .sh-th{ background:var(--panel-raised, rgba(255,255,255,0.04)); font-size:13px; font-weight:800; color:var(--ink-dim); cursor:default; border-top:none; }
-.sh-row.short .sh-short b{ color:var(--red); font-size:18px; } .sh-row.ok .sh-short{ color:var(--green); font-weight:800; }
+.sh-row.short .sh-short b{ color:var(--red); font-size:18px; } .sh-row.ok .sh-short{ color:var(--green); font-weight:800; } .sh-after.bad{ color:var(--orange); font-weight:800; } .sh-after.good{ color:var(--green); font-weight:800; }
 .sh-row.short{ background:rgba(231,76,60,0.06); }
 .sh-detail{ padding:6px 12px 10px 24px; background:rgba(255,255,255,0.02); border-top:1px dashed var(--line); }
 .sh-d-row{ display:grid; grid-template-columns:70px 1fr 90px 90px; gap:8px; align-items:center; padding:4px 0; font-size:14px; }
@@ -911,7 +911,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       <option value="createdDesc">訂單建立日期（新到舊）</option>
       <option value="createdAsc">訂單建立日期（舊到新）</option>
     </select>
-    <button type="button" id="shortageBtn" style="flex:0 0 auto; padding:10px 14px; font-size:16px; font-weight:800; border-radius:10px; border:2px solid var(--amber); background:rgba(242,184,0,0.10); color:var(--amber); cursor:pointer;">📦 還差多少成品</button>
+    <button type="button" id="shortageBtn" style="flex:0 0 auto; padding:10px 14px; font-size:16px; font-weight:800; border-radius:10px; border:2px solid var(--amber); background:rgba(242,184,0,0.10); color:var(--amber); cursor:pointer;">📦 庫存夠不夠</button>
     <button type="button" id="zoneOverviewBtn" style="flex:0 0 auto; padding:10px 14px; font-size:16px; font-weight:800; border-radius:10px; border:2px solid var(--teal); background:rgba(63,184,175,0.12); color:var(--teal); cursor:pointer;">🏭 各產線訂單</button>
     <button type="button" id="simpleViewToggle" style="display:none; flex:0 0 auto; padding:10px 14px; font-size:16px; font-weight:800; border-radius:10px; border:2px solid var(--teal); background:rgba(63,184,175,0.12); color:var(--teal); cursor:pointer;"></button>
   </div>
@@ -2504,9 +2504,9 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 <div class="overlay" id="shortageOverlay" style="z-index:55;">
   <div class="sheet" style="max-width:1100px;">
     <div class="sheet-handle"></div>
-    <h2>📦 還差多少成品（訂單 vs. 成品庫存）</h2>
-    <div class="report-updated" style="line-height:1.7;">還沒出貨的訂單需要的數量，扣掉成品庫存，算出還要再做多少。<br>「已做好待出貨」的成品已經在庫存裡，先保留給那些訂單，不算在可用庫存。</div>
-    <input type="search" id="shSearch" placeholder="🔍 用品名、規格、料號或客戶搜尋" autocomplete="off" style="width:100%; margin:6px 0 4px; font-size:17px;">
+    <h2>📦 目前庫存夠不夠（還沒出貨的訂單 vs. 成品庫存）</h2>
+    <div class="report-updated" style="line-height:1.7;">把所有還沒出貨的訂單加起來，跟目前的成品庫存比，看夠不夠、還差多少。</div>
+    <input type="text" id="shSearch" placeholder="🔍 用品名、規格、料號或客戶搜尋" autocomplete="off" style="width:100%; margin:6px 0 4px; font-size:17px;">
     <label class="sh-all"><input type="checkbox" id="shShowAll"> 也顯示不缺的品項</label>
     <div id="shBody"></div>
     <div class="sheet-actions"><button type="button" class="btn-secondary" id="shClose">關閉</button></div>
@@ -2965,7 +2965,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.01-3';
+const APP_VERSION = '2026.12.01-4';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -4213,7 +4213,7 @@ const ID_PHRASES = {
   '原料批號 / 日期':'No. batch bahan / Tanggal', '廠商直出（只貼標）':'Langsung dari pemasok (hanya label)', '廠商直出':'Langsung dari pemasok',
   '廠商批號':'No. batch pemasok', '廠商製造日期':'Tgl produksi pemasok', '廠商有效日期':'Tgl kedaluwarsa pemasok',
   '廠商製造日期（可不填）':'Tgl produksi pemasok (opsional)', '廠商有效日期（可不填）':'Tgl kedaluwarsa pemasok (opsional)', '產品製造日期（可不填）':'Tgl produksi produk (opsional)',
-  '產品有效日期（可不填）':'Tgl kedaluwarsa produk (opsional)', '輸入廠商批號（可不填）':'Ketik no. batch pemasok (opsional)', '（預設＝出貨日）':'(default = tgl kirim)', '箱子 Code：':'Kode dus:', '箱子 Code':'Kode dus', '← 裝箱時請放這個 code':'← tempel kode ini di dus', '（客戶沒有要求就空白）':'(kosong jika tidak diminta)', '沒有就不用填':'Kosongkan jika tidak ada', '詳細':'Detail', '簡潔':'Ringkas', '訂購數量':'Jumlah pesanan', '實際產出':'Hasil produksi', '實際出貨':'Jumlah dikirim', '只看清單':'Hanya daftar', '清除製造日期、有效日期、製造批號（打錯時用）':'Hapus tanggal & batch (jika salah)', '同品項合計':'Total per item', '批號日期':'Batch & tanggal', '未填':'Belum diisi', '已填':'Sudah diisi', '改數量':'Ubah jumlah', '📦 還差多少成品':'📦 Kurang berapa barang jadi', '上一頁':'Sebelumnya', '下一頁':'Berikutnya', '每頁':'Per halaman', '🏭 各產線訂單':'🏭 Pesanan per lini', '列印箱貼（客戶名稱）':'Cetak label kardus', '取消照射':'Batal iradiasi', '已取消照射':'Iradiasi dibatalkan', '2年':'2 thn', '1年':'1 thn', '3年':'3 thn', '4年':'4 thn', '5年':'5 thn', '還沒到這步':'Belum sampai sini', '這一步要做':'Kerjakan di sini', '點這一列填寫':'Ketuk baris untuk isi', '已過這步':'Sudah lewat', '目前在':'Sekarang di', '已完成':'Selesai', '已出貨':'Sudah dikirim', '🏷 送標籤印製（廠商直出）':'Kirim ke cetak label', '標籤印製完成 → 出貨確認':'Cetak label selesai → pengiriman', '送標籤':'Ke cetak', '印製':'label', '輸入批號':'Ketik no. batch', '貼標人員':'Petugas label', '貼標日期':'Tgl label',
+  '產品有效日期（可不填）':'Tgl kedaluwarsa produk (opsional)', '輸入廠商批號（可不填）':'Ketik no. batch pemasok (opsional)', '（預設＝出貨日）':'(default = tgl kirim)', '箱子 Code：':'Kode dus:', '箱子 Code':'Kode dus', '← 裝箱時請放這個 code':'← tempel kode ini di dus', '（客戶沒有要求就空白）':'(kosong jika tidak diminta)', '沒有就不用填':'Kosongkan jika tidak ada', '詳細':'Detail', '簡潔':'Ringkas', '訂購數量':'Jumlah pesanan', '實際產出':'Hasil produksi', '實際出貨':'Jumlah dikirim', '只看清單':'Hanya daftar', '清除製造日期、有效日期、製造批號（打錯時用）':'Hapus tanggal & batch (jika salah)', '同品項合計':'Total per item', '批號日期':'Batch & tanggal', '未填':'Belum diisi', '已填':'Sudah diisi', '改數量':'Ubah jumlah', '📦 庫存夠不夠':'📦 Stok cukup?', '上一頁':'Sebelumnya', '下一頁':'Berikutnya', '每頁':'Per halaman', '🏭 各產線訂單':'🏭 Pesanan per lini', '列印箱貼（客戶名稱）':'Cetak label kardus', '取消照射':'Batal iradiasi', '已取消照射':'Iradiasi dibatalkan', '2年':'2 thn', '1年':'1 thn', '3年':'3 thn', '4年':'4 thn', '5年':'5 thn', '還沒到這步':'Belum sampai sini', '這一步要做':'Kerjakan di sini', '點這一列填寫':'Ketuk baris untuk isi', '已過這步':'Sudah lewat', '目前在':'Sekarang di', '已完成':'Selesai', '已出貨':'Sudah dikirim', '🏷 送標籤印製（廠商直出）':'Kirim ke cetak label', '標籤印製完成 → 出貨確認':'Cetak label selesai → pengiriman', '送標籤':'Ke cetak', '印製':'label', '輸入批號':'Ketik no. batch', '貼標人員':'Petugas label', '貼標日期':'Tgl label',
   '設為廠商直出（只貼標）':'Set: langsung dari pemasok', '點一下取消':'ketuk untuk batal', '廠商批號 / 日期':'No. batch pemasok / Tanggal',
   '產品批號 / 日期（印在標籤上）':'No. batch produk / Tanggal (di label)', '輸入廠商批號':'Ketik no. batch pemasok',   '需要COA（隨貨附）　請(燕束)填寫原料批號':'Perlu COA (ikut barang) — (Yan Shu) isi no. batch bahan', '（預設今天）':'(default hari ini)', '（預設）':'(default)',
   '（隨貨附），出貨確認後將進入品管抽樣確認':'(ikut barang), setelah kirim akan dicek sampel QC', '今天':'Hari ini', '明天':'Besok',
@@ -6063,21 +6063,23 @@ function shortageRows(){
     const k = keyOf(it.product, it.spec);
     if(!map.has(k)){
       const fg = (finishedGoods || []).find(f=> f.product === it.product && (f.spec || '') === (it.spec || ''));
-      map.set(k, { product: it.product, spec: it.spec || '', it, fg, stock: fg ? finishedGoodTotalStock(fg) : 0, need:0, making:0, reserved:0, needOrders:[], makingOrders:[], code: orderCodeText(it) || itemCodeText(it) });
+      map.set(k, { product: it.product, spec: it.spec || '', it, fg, stock: fg ? finishedGoodTotalStock(fg) : 0, need:0, making:0, reserved:0, needOrders:[], makingOrders:[], allOrders:[], code: orderCodeText(it) || itemCodeText(it) });
     }
     return map.get(k);
   };
   orders.forEach(o=> (o.items || []).forEach(it=>{
     if(it.deleted || it.vendorDirect) return;
     const q = Number(it.qty) || 0;
-    if(it.status === 'pending' || it.status === 'inprogress'){ const r = get(it); r.need += q; r.needOrders.push({ o, it }); }
-    else if(it.status === 'labeling'){ const r = get(it); r.making += q; r.makingOrders.push({ o, it }); }
-    else if(it.status === 'done' || it.status === 'refill' || it.status === 'boxing'){ const r = get(it); r.reserved += Number(shipQtyOf(it)) || 0; }
+    if(it.status === 'pending' || it.status === 'inprogress'){ const r = get(it); r.need += q; r.needOrders.push({ o, it }); r.allOrders.push({ o, it, q }); }
+    else if(it.status === 'labeling'){ const r = get(it); r.making += q; r.makingOrders.push({ o, it }); r.allOrders.push({ o, it, q }); }
+    else if(it.status === 'done' || it.status === 'refill' || it.status === 'boxing'){ const r = get(it); const sq = Number(shipQtyOf(it)) || 0; r.reserved += sq; r.allOrders.push({ o, it, q: sq }); }
   }));
   const rnd = (n)=> Math.round(n * 1000) / 1000;
   return Array.from(map.values()).map(r=>{
     r.avail = rnd(Math.max(0, r.stock - r.reserved));
-    r.short = rnd(Math.max(0, r.need - r.avail));
+    r.total = rnd(r.need + r.making + r.reserved);          // 還沒出貨的訂單（全部步驟）
+    r.shortNow = rnd(Math.max(0, r.total - r.stock));       // 只看目前庫存：還差多少
+    r.short = rnd(Math.max(0, r.total - r.stock - r.making)); // 加上排程生產中做好會補進來的：還差多少
     return r;
   });
 }
@@ -6085,29 +6087,30 @@ function renderShortage(){
   const showAll = document.getElementById('shShowAll').checked;
   const all = shortageRows();
   const kw = (document.getElementById('shSearch').value || '').trim().toLowerCase();
-  const hit = (r)=> !kw || [r.product, r.spec, r.code].concat(r.needOrders.map(x=> x.o.customer)).some(v=> String(v || '').toLowerCase().includes(kw));
+  const hit = (r)=> !kw || [r.product, r.spec, r.code].concat(r.allOrders.map(x=> x.o.customer)).some(v=> String(v || '').toLowerCase().includes(kw));
   // 有打字搜尋時，夠的品項也一起找出來
-  let rows = all.filter(r=> r.need > 0 && (showAll || kw || r.short > 0) && hit(r));
-  rows.sort((a, b)=> (b.short > 0) - (a.short > 0) || String(a.code || 'zz').localeCompare(String(b.code || 'zz'), undefined, { numeric:true }) || a.product.localeCompare(b.product, 'zh-Hant'));
+  let rows = all.filter(r=> r.total > 0 && (showAll || kw || r.shortNow > 0) && hit(r));
+  rows.sort((a, b)=> (b.shortNow > 0) - (a.shortNow > 0) || (b.short > 0) - (a.short > 0) || String(a.code || 'zz').localeCompare(String(b.code || 'zz'), undefined, { numeric:true }) || a.product.localeCompare(b.product, 'zh-Hant'));
   const fmt = (n, r)=> escapeHtml(fmtStock(n, r.spec, orderUnit(r.it, r.fg)));
-  const nShort = all.filter(r=> r.short > 0).length;
-  const head = '<div class="sh-sum">' + (nShort ? '⚠️ 有 <b>' + nShort + '</b> 種成品不夠，要再生產' : '✅ 目前還沒生產的訂單，成品庫存都夠') + '</div>';
-  if(!rows.length){ document.getElementById('shBody').innerHTML = head + '<div style="padding:20px; text-align:center; color:var(--ink-dim);">' + (kw ? '還沒生產的訂單裡找不到「' + escapeHtml(kw) + '」' : showAll ? '目前沒有還沒生產的訂單' : '沒有缺的品項') + '</div>'; return; }
+  const nShort = all.filter(r=> r.shortNow > 0).length;
+  const head = '<div class="sh-sum">' + (nShort ? '⚠️ 目前庫存不夠的成品有 <b>' + nShort + '</b> 種' : '✅ 目前成品庫存夠應付所有還沒出貨的訂單') + '</div>';
+  if(!rows.length){ document.getElementById('shBody').innerHTML = head + '<div style="padding:20px; text-align:center; color:var(--ink-dim);">' + (kw ? '還沒出貨的訂單裡找不到「' + escapeHtml(kw) + '」' : showAll ? '目前沒有還沒出貨的訂單' : '沒有不夠的品項') + '</div>'; return; }
+  const parts = (r)=> [r.need ? '還沒生產 ' + fmt(r.need, r) : '', r.making ? '排程生產中 ' + fmt(r.making, r) : '', r.reserved ? '已做好 ' + fmt(r.reserved, r) : ''].filter(Boolean).join('・');
   document.getElementById('shBody').innerHTML = head +
-    '<div class="sh-table"><div class="sh-row sh-th"><span>品項 / 規格</span><span>還沒生產的訂單</span><span>成品庫存</span><span>已做好待出貨<small>（保留）</small></span><span>可用庫存</span><span>還差</span></div>' +
+    '<div class="sh-table"><div class="sh-row sh-th"><span>品項 / 規格</span><span>還沒出貨的訂單</span><span>目前成品庫存</span><span>目前庫存夠不夠</span><span>排程生產中<small>（做好會補進來）</small></span><span>等生產中的做好後</span></div>' +
     rows.map((r, i)=>
-      '<div class="sh-row' + (r.short > 0 ? ' short' : ' ok') + '" data-sh="' + i + '">' +
+      '<div class="sh-row' + (r.shortNow > 0 ? ' short' : ' ok') + '" data-sh="' + i + '">' +
         '<span class="sh-prod"><b>' + escapeHtml(r.product) + '</b>' + (r.spec ? '<small>' + escapeHtml(r.spec) + '</small>' : '') + (r.code ? '<small class="zl-code">' + escapeHtml(r.code) + '</small>' : '') + '</span>' +
-        '<span><b>' + fmt(r.need, r) + '</b><small>' + r.needOrders.length + ' 筆 ▸</small></span>' +
-        '<span>' + fmt(r.stock, r) + '</span>' +
-        '<span>' + (r.reserved ? fmt(r.reserved, r) : '－') + '</span>' +
-        '<span>' + fmt(r.avail, r) + '</span>' +
-        '<span class="sh-short">' + (r.short > 0 ? '<b>' + fmt(r.short, r) + '</b>' : '✓ 夠') + (r.making ? '<small>另有 ' + fmt(r.making, r) + ' 在排程生產</small>' : '') + '</span>' +
+        '<span><b>' + fmt(r.total, r) + '</b><small>' + r.allOrders.length + ' 筆 ▸</small><small>' + parts(r) + '</small></span>' +
+        '<span><b>' + fmt(r.stock, r) + '</b></span>' +
+        '<span class="sh-short">' + (r.shortNow > 0 ? '<b>差 ' + fmt(r.shortNow, r) + '</b>' : '✓ 夠') + '</span>' +
+        '<span>' + (r.making ? fmt(r.making, r) : '－') + '</span>' +
+        '<span class="sh-after' + (r.short > 0 ? ' bad' : ' good') + '">' + (r.making ? (r.short > 0 ? '還差 ' + fmt(r.short, r) : '✓ 夠') : '－') + '</span>' +
       '</div>' +
-      '<div class="sh-detail" data-sh-detail="' + i + '" style="display:none;">' + r.needOrders.sort((a, b)=> String(a.it.due || '').localeCompare(String(b.it.due || ''))).map(({ o, it })=>
-        '<div class="sh-d-row"><span>' + escapeHtml(fmtDueShort(it.due || '')) + '</span><span>' + escapeHtml(o.customer || '') + '</span><span><b>' + escapeHtml(qtyWithUnit(it.qty, it)) + '</b></span><span class="badge stage st-' + it.status + '">' + STATUS_LABEL[it.status] + '</span></div>').join('') + '</div>'
+      '<div class="sh-detail" data-sh-detail="' + i + '" style="display:none;">' + r.allOrders.slice().sort((a, b)=> String(a.it.due || '').localeCompare(String(b.it.due || ''))).map(({ o, it, q })=>
+        '<div class="sh-d-row"><span>' + escapeHtml(fmtDueShort(it.due || '')) + '</span><span>' + escapeHtml(o.customer || '') + '</span><span><b>' + escapeHtml(qtyWithUnit(q, it)) + '</b></span><span class="badge stage st-' + it.status + '">' + STATUS_LABEL[it.status] + '</span></div>').join('') + '</div>'
     ).join('') + '</div>' +
-    '<div class="zl-hint">點一列可以看是哪些訂單。廠商直出的品項不算在裡面。</div>';
+    '<div class="zl-hint">「還沒出貨的訂單」＝訂單確認到裝箱確認的全部訂單（已經做好在標籤印製、充填包裝、裝箱確認的，數量也在目前庫存裡）。點一列可以看是哪些訂單。廠商直出的品項不算。</div>';
   document.querySelectorAll('#shBody [data-sh]').forEach(row=> row.onclick = ()=>{
     const d = document.querySelector('#shBody [data-sh-detail="' + row.dataset.sh + '"]');
     if(d) d.style.display = d.style.display === 'none' ? '' : 'none';
