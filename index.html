@@ -626,7 +626,8 @@ body.show-id .id-name.missing{ display:block; font-size:13px; font-weight:700; m
 .refill-inline.rf-selected{ background:rgba(63,184,175,0.20); border-color:var(--teal); }
 .rf-batch.si-flash{ animation:siFlash 1.2s ease 1; }
 .rf-float{ position:fixed; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom)); z-index:35; padding:14px 22px; font-size:17px; font-weight:900; border-radius:999px; border:none; background:var(--teal); color:#0d1f1d; box-shadow:0 6px 20px rgba(0,0,0,.45); cursor:pointer; max-width:calc(100% - 160px); white-space:nowrap; }
-.simple-batch.editable > div{ border-color:var(--amber); background:rgba(242,183,5,0.06); }
+.simple-batch.editable > div{ flex:1 1 260px; min-width:0; border-color:var(--amber); background:rgba(242,183,5,0.06); }   /* 可以填的格子放寬，窄的時候自動換行，不會擠在一起 */
+.simple-batch.editable .bp-wrap > input[type=text]{ min-width:110px; }
 .simple-batch.editable input{ width:100%; margin-top:3px; padding:6px 8px; font-size:16px; font-weight:800; border-radius:8px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink); }
 .simple-batch.editable input::placeholder{ color:var(--red); font-weight:800; }
 .lb-grid{ margin-bottom:0; }
@@ -684,7 +685,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .qoBox{ flex:1; min-width:0; }
 .order-actions .order-view-btn{ margin-right:14px; }
 .order-view-btn{ padding:6px 10px; font-size:14px; font-weight:800; border-radius:9px; border:1.5px solid var(--line); background:var(--panel-raised); color:var(--ink); cursor:pointer; white-space:nowrap; }
-.exp-quick{ display:flex; gap:6px; margin-top:5px; }
+.exp-quick{ display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
 .exp-q{ flex:0 0 auto; padding:5px 12px; font-size:14.5px; font-weight:800; border-radius:8px; border:1.5px solid var(--line); background:var(--panel-raised); color:var(--ink); cursor:pointer; }
 .exp-q.main{ flex:1 1 auto; border-color:var(--teal); color:var(--teal); background:rgba(45,212,191,0.10); font-size:16px; }
 .trash-item-who{ margin:4px 0; padding:5px 9px; border-radius:8px; background:rgba(229,72,77,0.10); border:1px solid rgba(229,72,77,0.4); font-size:14px; line-height:1.55; }
@@ -2968,7 +2969,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.01-5';
+const APP_VERSION = '2026.12.02-2';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -5783,6 +5784,14 @@ function vdDefaultBatch(item){ return String(item.due || '').replace(/-/g, ''); 
 // 廠商直出的流程：庫存確認 → 標籤印製 → 出貨確認（跳過排程生產、充填包裝、裝箱確認）
 const VD_NEXT = { pending:'inprogress', inprogress:'done', done:'shipped', shipped:'qc' };
 const VD_PREV = { inprogress:'pending', done:'inprogress', shipped:'done' };
+// 過了排程生產以後（標籤印製、充填包裝、裝箱確認）：批號、製造日期一定要有才能往下一步（廠商直出只要批號）
+function missingBatchInfo(it){
+  if(!['done','refill','boxing'].includes(it.status)) return '';
+  const miss = [];
+  if(!it.productBatchNo) miss.push('製造批號');
+  if(!it.vendorDirect && !it.productMfgDate) miss.push('產品製造日期');
+  return miss.join('」和「');
+}
 function nextStatusOf(item){ return item.vendorDirect && VD_NEXT[item.status] ? VD_NEXT[item.status] : STATUS[STATUS.indexOf(item.status) + 1]; }
 function prevStatusOf(item){ return item.vendorDirect && VD_PREV[item.status] ? VD_PREV[item.status] : STATUS[STATUS.indexOf(item.status) - 1]; }
 const VD_FORWARD_LABEL = { inprogress:'🏷 送標籤印製（廠商直出）', done:'標籤印製完成 → 出貨確認' };
@@ -6582,7 +6591,8 @@ function renderListInner(){
         ((item.productMfgDate || item.productExpDate || item.productBatchNo) ? '<button type="button" class="lb-clear" ' + lbIds + '>🗑 清除製造日期、有效日期、製造批號（打錯時用）</button>' : '') +
         '</div>' : '';
       // 標籤印製、充填包裝：批號／製造日期／有效日期都還可以改（成品庫存批次跟著移），到裝箱確認以後就不能改
-      const doneEditHtml = ((currentTab === 'done' && item.status === 'done') || (currentTab === 'refill' && item.status === 'refill')) ? '<div class="simple-batch editable">' +
+      // 裝箱確認：平常不能改；但如果批號或製造日期是空的（舊資料），也打開讓他補，不然會卡住
+      const doneEditHtml = ((currentTab === 'done' && item.status === 'done') || (currentTab === 'refill' && item.status === 'refill') || (currentTab === 'boxing' && item.status === 'boxing' && missingBatchInfo(item))) ? '<div class="simple-batch editable">' +
                 '<div><span>批號 ✎</span><div class="bp-wrap"><input type="text" class="db-batch" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productBatchNo || '') + '" placeholder="選或打" autocomplete="off">' + batchPickHtml('db', 'data-db-oid="' + order.id + '" data-db-iid="' + item.id + '"') + '</div></div>' +
                 '<div><span>製造日期 ✎</span><input type="date" class="db-mfg" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
                 '<div><span>有效日期 ✎</span><input type="date" class="db-exp" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productExpDate || '') + '">' + expQuickBtns('db', order.id, item.id) + '</div>' +
@@ -6617,7 +6627,7 @@ function renderListInner(){
             '<div class="simple-qty"><span>' + bi('數量') + '</span>' + escapeHtml(qtyWithUnit(item.qty, item)) + idQtySub(item) + '</div>' +
           '</div>' +
           '<div class="simple-sub">' + bi('出貨日') + ' <b>' + escapeHtml((item.due || '').slice(0,4) === String(new Date().getFullYear()) ? (item.due || '').slice(5).replace('-', '/') : (item.due || '').replace(/-/g, '/')) + '</b>' + dueChangedTag(item) + qtyChangedTag(item) + irrChangedTag(item) + dueChangeBtn(order, item) + zonesTxt + (tags.length ? '　' + tags.join(' ') : '') + '</div>' +
-          (showBatch ? ((tab === 'done' && item.status === 'done') || (tab === 'refill' && item.status === 'refill')
+          (showBatch ? (doneEditHtml
             ? doneEditHtml
             : bigBatch
             ? '<div class="simple-batch">' +
@@ -6750,10 +6760,12 @@ function renderListInner(){
       showToast('已送 ' + readyZ.length + ' 項到「排程生產」' + (blockedZ.length ? '；' + blockedZ.length + ' 項還沒選生產線' : ''));
       return;
     }
-    const blocked = tab === 'done'
+    const noBatch = items.filter(it=> missingBatchInfo(it));
+    if(noBatch.length && noBatch.length === items.length){ showToast('這些品項還沒填批號或製造日期，請先點開品項填寫：' + noBatch.map(it=> it.product).join('、')); return; }
+    const blocked = noBatch.concat(tab === 'done'
       ? items.filter(it=> it.needsIrradiation && !it.irradiationLabelConfirm)
       : tab === 'refill' ? items.filter(it=> !it.packagingStaff && !defaultPackagingStaff(it))
-      : items.filter(it=> !isChecklistComplete({ checklist: effectiveChecklist(it) }));
+      : items.filter(it=> !isChecklistComplete({ checklist: effectiveChecklist(it) })));
     const ready = items.filter(it=> !blocked.includes(it));
     const why = tab === 'done' ? '還沒確認照射滅菌標籤' : tab === 'refill' ? '還沒選包裝人員（產線沒有預設）' : '出貨前檢查沒有全部打勾';
     if(!ready.length){ showToast('這些品項都' + why); return; }
@@ -6879,6 +6891,12 @@ function renderListInner(){
       // 廠商直出：送去標籤印製時，批號沒填就用出貨日
       if(vd && item.status === 'inprogress' && !item.productBatchNo && vdDefaultBatch(item)) item.productBatchNo = vdDefaultBatch(item);
 
+      { const mb = missingBatchInfo(item);
+        if(mb){
+          showToast('請先填「' + mb + '」才能往下一步（點品項展開，在「批號 ✎」「製造日期 ✎」填寫）');
+          labelingExpanded.add(item.id); render(); scrollToItemRow(item.id);
+          return;
+        } }
       if(item.status === 'pending' && !item.filledBy) item.filledBy = DEFAULT_FILLED_BY;
       if(item.status === 'pending' && (!item.filledBy || !item.coa)){
         const missing = [];
