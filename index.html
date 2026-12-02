@@ -821,7 +821,9 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .fg-neg-banner{ margin:0 0 10px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--red); background:rgba(231,76,60,0.10); color:var(--red); font-size:15px; font-weight:700; line-height:1.6; }
 .material-item-stock.neg{ color:var(--red) !important; font-weight:900; }
 .coa-na-btn{ flex:0 0 auto; padding:10px 14px !important; font-size:14.9px !important; font-weight:800; border-color:var(--ink-dim) !important; color:var(--ink-dim) !important; }
-#osSearch, #shSearch{ background:var(--panel, #24272c); color:var(--ink); border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; }
+#osSearch, #shSearch, #rosSearch{ background:var(--panel, #24272c); color:var(--ink); border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; }
+.ros-row{ display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line); } .ros-main{ flex:1; min-width:0; font-size:16px; } .ros-sub{ font-size:13px; color:var(--ink-dim); margin-top:2px; }
+.ros-print{ flex:0 0 auto; padding:8px 14px; border-radius:10px; border:1.5px solid var(--green); background:rgba(46,204,113,0.10); color:var(--green); font-size:15px; font-weight:800; cursor:pointer; }
 .osp-order{ border:1.5px solid var(--line); border-radius:12px; padding:8px 10px; margin-bottom:8px; } .osp-order.on{ border-color:var(--teal); background:rgba(63,184,175,0.07); }
 .osp-head{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .osp-head label{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; font-size:16px; cursor:pointer; }
 .osp-no{ font-size:13px; color:var(--ink-dim); } .osp-meta{ font-size:13.5px; color:var(--ink-dim); }
@@ -1308,6 +1310,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       <button type="button" class="i18n report-tab" data-report-tab="materialTrace">🔎 原料追溯</button>
       <button type="button" class="i18n report-tab" data-report-tab="additiveLogbook">📒 添加物紀錄簿</button>
       <button type="button" class="report-tab" data-report-tab="customers">👥 客戶清單</button>
+      <button type="button" class="report-tab" data-report-tab="orderSheets">🖨 聯繫單</button>
       <button type="button" class="i18n report-tab" data-report-tab="backup">💾 備份</button>
     </div>
 
@@ -1453,6 +1456,14 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       </div>
       <button type="button" class="i18n btn-primary" id="logbookExportBtn" style="width:100%; margin-bottom:14px;">📥 匯出全部添加物紀錄簿 Excel</button>
       <div id="additiveLogbookWrap"></div>
+    </div>
+
+    <div class="report-tab-panel" id="reportPanelOrderSheets" style="display:none;">
+      <div class="report-section-title" style="margin-top:0;">🖨 生產／出貨聯繫單（已完成的訂單）</div>
+      <div style="font-size:14.5px; color:var(--ink-dim); line-height:1.7; margin-bottom:10px;">最近出貨的訂單排最前面，按右邊「🖨 印」直接印那一張；要好幾張印在一起、或只印其中幾個品項，按下面的大按鈕。已封存的舊訂單也找得到。</div>
+      <button type="button" id="doneSheetBtn" class="bl-btn" style="border-color:var(--green); color:var(--green); background:rgba(46,204,113,0.10); font-size:17px; padding:12px;">🖨 選訂單、選品項印聯繫單</button>
+      <input type="text" id="rosSearch" placeholder="🔍 用客戶、訂單編號、品名搜尋" autocomplete="off" style="width:100%; margin:6px 0 8px; font-size:16px;">
+      <div id="rosList"></div>
     </div>
 
     <div class="report-tab-panel" id="reportPanelCustomers" style="display:none;">
@@ -2518,6 +2529,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
     <div class="sheet-handle"></div>
     <h2>🖨 列印聯繫單：選訂單、選品項</h2>
     <div class="report-updated">勾訂單＝整張訂單的品項都印；點「▸ 選品項」可以只勾其中幾項。可以勾好幾張訂單印在同一張聯繫單。</div>
+    <div id="osModes" class="zov-chips"></div>
     <input type="text" id="osSearch" placeholder="🔍 用客戶、訂單編號、品名、料號搜尋其他訂單" autocomplete="off" style="width:100%; margin:8px 0; font-size:17px;">
     <div id="osList"></div>
     <div class="sheet-actions">
@@ -2991,7 +3003,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.02-6';
+const APP_VERSION = '2026.12.02-9';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -6088,16 +6100,39 @@ document.getElementById('blPrint').onclick = ()=>{
 };
 // ---- 🖨 生產/出貨聯繫單（跟以前紙本一樣的表格，A4 橫印） ----
 // 選訂單、選品項：可以把好幾張訂單的品項印在同一張聯繫單
-let osSel = new Set(), osOpenOrders = new Set();
+let osSel = new Set(), osOpenOrders = new Set(), osMode = 'done';
+const OS_DONE = ['shipped', 'qc'];   // 已完成＝出貨確認、已出貨（含已封存的舊訂單）
 function printOrderSheet(order){
   osSel = new Set((order.items || []).filter(it=> !it.deleted && it.status !== 'cancelled').map(it=> it.id));
   osOpenOrders = new Set([order.id]);
+  osMode = (order.items || []).some(it=> !it.deleted && OS_DONE.includes(it.status)) && !(order.items || []).some(it=> !it.deleted && !OS_DONE.includes(it.status) && it.status !== 'cancelled') ? 'done' : 'open';
   document.getElementById('osSearch').value = '';
   renderOsPick();
   document.getElementById('osPickOverlay').classList.add('show');
 }
+// 從上面的「🖨 已完成聯繫單」打開：先看已完成的訂單，什麼都還沒選
+function openDoneOrderSheets(){
+  osSel = new Set(); osOpenOrders = new Set(); osMode = 'done';
+  document.getElementById('osSearch').value = '';
+  renderOsPick();
+  document.getElementById('osPickOverlay').classList.add('show');
+}
+function osShipTime(o){
+  return Math.max(0, ...(o.items || []).filter(it=> !it.deleted).map(it=> it.qcAt || it.shippedAt || (it.actualShipDate ? Date.parse(it.actualShipDate) : 0) || 0));
+}
+function osShipDateText(o){
+  const it = (o.items || []).filter(x=> !x.deleted && OS_DONE.includes(x.status)).sort((a, b)=> (b.qcAt || b.shippedAt || 0) - (a.qcAt || a.shippedAt || 0))[0];
+  if(!it) return '';
+  if(it.actualShipDate) return fmtDueShort(it.actualShipDate);
+  const t = it.qcAt || it.shippedAt; if(!t) return '';
+  const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate();
+}
 function osCandidateOrders(){
-  return orders.filter(o=> (o.items || []).some(it=> !it.deleted && it.status !== 'qc'))
+  if(osMode === 'done'){
+    return historyOrders().filter(o=> (o.items || []).some(it=> !it.deleted && OS_DONE.includes(it.status)))
+      .slice().sort((a, b)=> osShipTime(b) - osShipTime(a));   // 最近出貨的排最前面
+  }
+  return orders.filter(o=> (o.items || []).some(it=> !it.deleted && !OS_DONE.includes(it.status) && it.status !== 'cancelled'))
     .slice().sort((a, b)=> String(orderDue(a) || '9999').localeCompare(String(orderDue(b) || '9999')));
 }
 function orderDue(o){ const d = (o.items || []).filter(it=> !it.deleted && it.due).map(it=> it.due).sort(); return d[0] || ''; }
@@ -6108,6 +6143,8 @@ function renderOsPick(){
   list.sort((a, b)=> ((b.items || []).some(it=> osSel.has(it.id)) - (a.items || []).some(it=> osSel.has(it.id))));
   if(kw) list = list.filter(o=> [o.customer, o.orderNo].concat((o.items || []).map(it=> it.product + ' ' + (it.spec || '') + ' ' + itemCodeText(it))).some(v=> String(v || '').toLowerCase().includes(kw)) || (o.items || []).some(it=> osSel.has(it.id)));
   const total = osSel.size;
+  document.getElementById('osModes').innerHTML = [['done','✅ 已完成（已出貨）'],['open','⏳ 還沒完成']].map(([k, t])=> '<button type="button" class="zov-chip' + (osMode === k ? ' on' : '') + '" data-osmode="' + k + '">' + t + '</button>').join('');
+  document.querySelectorAll('#osModes [data-osmode]').forEach(b=> b.onclick = ()=>{ osMode = b.dataset.osmode; renderOsPick(); });
   document.getElementById('osPrint').textContent = '🖨 列印聯繫單（' + total + ' 個品項）';
   document.getElementById('osPrint').disabled = !total;
   document.getElementById('osList').innerHTML = list.slice(0, 60).map(o=>{
@@ -6116,24 +6153,26 @@ function renderOsPick(){
     const open = osOpenOrders.has(o.id) || (kw && nSel === 0);
     return '<div class="osp-order' + (nSel ? ' on' : '') + '">' +
       '<div class="osp-head"><label><input type="checkbox" class="osp-ochk" data-oid="' + o.id + '"' + (nSel === its.length && nSel ? ' checked' : '') + '> <b>' + escapeHtml(o.customer || '') + '</b> <span class="osp-no">' + escapeHtml(o.orderNo || '') + '</span></label>' +
-      '<span class="osp-meta">出貨 ' + escapeHtml(fmtDueShort(orderDue(o)) || '－') + '・' + (nSel ? '<b style="color:var(--teal);">已選 ' + nSel + '/' + its.length + '</b>' : its.length + ' 項') + '</span>' +
+      '<span class="osp-meta">' + (osMode === 'done' ? '已出貨 ' + escapeHtml(osShipDateText(o) || '－') : '出貨 ' + escapeHtml(fmtDueShort(orderDue(o)) || '－')) + (o._archived ? '（已封存）' : '') + '・' + (nSel ? '<b style="color:var(--teal);">已選 ' + nSel + '/' + its.length + '</b>' : its.length + ' 項') + '</span>' +
       '<button type="button" class="osp-tg" data-oid="' + o.id + '">' + (open ? '▾ 收起' : '▸ 選品項') + '</button></div>' +
       (open ? '<div class="osp-items">' + its.map(it=> '<label class="osp-it' + (it.status === 'cancelled' ? ' cx' : '') + '"><input type="checkbox" class="osp-ichk" data-iid="' + it.id + '"' + (osSel.has(it.id) ? ' checked' : '') + '> ' + escapeHtml(it.product) + (it.spec ? ' <small>' + escapeHtml(it.spec) + '</small>' : '') + ' × ' + escapeHtml(qtyWithUnit(it.qty, it)) + ' <span class="badge stage st-' + it.status + '" style="font-size:11px;">' + (STATUS_LABEL[it.status] || '已取消') + '</span></label>').join('') + '</div>' : '') +
     '</div>';
   }).join('') + (list.length > 60 ? '<div class="zl-hint">只列出前 60 張，請用搜尋找</div>' : '') || '<div style="padding:16px; text-align:center; color:var(--ink-dim);">找不到訂單</div>';
   document.querySelectorAll('#osList .osp-ochk').forEach(c=> c.onchange = ()=>{
-    const o = orders.find(x=> x.id === c.dataset.oid); if(!o) return;
-    (o.items || []).filter(it=> !it.deleted && (c.checked ? it.status !== 'cancelled' : true)).forEach(it=> c.checked ? osSel.add(it.id) : osSel.delete(it.id));
+    const o = findOrderAny(c.dataset.oid); if(!o) return;
+    (o.items || []).filter(it=> !it.deleted && (c.checked ? it.status !== 'cancelled' && (osMode !== 'done' || OS_DONE.includes(it.status)) : true)).forEach(it=> c.checked ? osSel.add(it.id) : osSel.delete(it.id));
     renderOsPick();
   });
   document.querySelectorAll('#osList .osp-ichk').forEach(c=> c.onchange = ()=>{ c.checked ? osSel.add(c.dataset.iid) : osSel.delete(c.dataset.iid); renderOsPick(); });
   document.querySelectorAll('#osList .osp-tg').forEach(b=> b.onclick = ()=>{ osOpenOrders.has(b.dataset.oid) ? osOpenOrders.delete(b.dataset.oid) : osOpenOrders.add(b.dataset.oid); renderOsPick(); });
 }
 document.getElementById('osSearch').oninput = renderOsPick;
+document.getElementById('doneSheetBtn').onclick = openDoneOrderSheets;
+document.getElementById('rosSearch').oninput = ()=> renderReportOrderSheets();
 document.getElementById('osCancel').onclick = ()=> document.getElementById('osPickOverlay').classList.remove('show');
 document.getElementById('osPrint').onclick = ()=>{
   const groups = [];
-  orders.forEach(o=>{ const its = (o.items || []).filter(it=> !it.deleted && osSel.has(it.id)); if(its.length) groups.push({ order:o, items:its }); });
+  historyOrders().forEach(o=>{ const its = (o.items || []).filter(it=> !it.deleted && osSel.has(it.id)); if(its.length) groups.push({ order:o, items:its }); });
   if(!groups.length) return;
   groups.sort((a, b)=> String(orderDue(a.order)).localeCompare(String(orderDue(b.order))));
   document.getElementById('osPickOverlay').classList.remove('show');
@@ -6845,7 +6884,6 @@ function renderListInner(){
           (isSimpleFor(order) ? orderDueHeadHtml(order) : '') +
           (formatOrderCreated(order) && !isSimpleFor(order) ? '<div class="order-created">🕒 訂單成立：' + formatOrderCreated(order) + '</div>' : '') + '</div>' +
         '<div class="order-actions">' +
-          '<button type="button" class="order-view-btn" data-order-sheet="' + order.id + '" title="列印生產/出貨聯繫單">🖨 聯繫單</button>' +
           (SIMPLE_VIEW_TABS[currentTab] ? '<button type="button" class="order-view-btn" data-order-view="' + order.id + '">' + (isSimpleFor(order) ? '📋 詳細' : '🔍 簡潔') + '</button>' : '') +
           (canDeleteOrders() ? '<button class="icon-btn" data-act="delorder" data-oid="' + order.id + '" title="刪除整張訂單">🗑</button>' : '') +
         '</div>' +
@@ -9861,6 +9899,7 @@ document.getElementById('shipFilterClearBtn').onclick = ()=>{
 const reportOverlay = document.getElementById('reportOverlay');
 const REPORT_PANELS = {
   alerts: 'reportPanelAlerts',
+  orderSheets: 'reportPanelOrderSheets',
   customers: 'reportPanelCustomers',
   coaPending: 'reportPanelCoaPending',
   progress: 'reportPanelProgress',
@@ -9879,6 +9918,26 @@ function switchReportTab(key){
   });
   if(key === 'additiveLogbook') renderAdditiveLogbook();
   if(key === 'customers') renderCustomerList();
+  if(key === 'orderSheets') renderReportOrderSheets();
+}
+// 統計報表 →「🖨 聯繫單」：最近已完成的訂單，一鍵印
+function renderReportOrderSheets(){
+  const el = document.getElementById('rosList'); if(!el) return;
+  const kw = (document.getElementById('rosSearch').value || '').trim().toLowerCase();
+  const saveMode = osMode; osMode = 'done';
+  let list = osCandidateOrders(); osMode = saveMode;
+  if(kw) list = list.filter(o=> [o.customer, o.orderNo].concat((o.items || []).map(it=> it.product + ' ' + (it.spec || ''))).some(v=> String(v || '').toLowerCase().includes(kw)));
+  el.innerHTML = list.slice(0, 40).map(o=>{
+    const its = (o.items || []).filter(it=> !it.deleted && OS_DONE.includes(it.status));
+    return '<div class="ros-row"><div class="ros-main"><b>' + escapeHtml(o.customer || '') + '</b> <span class="osp-no">' + escapeHtml(o.orderNo || '') + '</span>' +
+      '<div class="ros-sub">已出貨 ' + escapeHtml(osShipDateText(o) || '－') + (o._archived ? '（已封存）' : '') + '・' + escapeHtml(its.map(it=> it.product).slice(0, 3).join('、') + (its.length > 3 ? ' 等 ' + its.length + ' 項' : '')) + '</div></div>' +
+      '<button type="button" class="ros-print" data-ros="' + o.id + '">🖨 印</button></div>';
+  }).join('') + (list.length > 40 ? '<div class="zl-hint">只列出最近 40 張，舊的請用搜尋找</div>' : '') || '<div style="padding:16px; text-align:center; color:var(--ink-dim);">' + (kw ? '找不到「' + escapeHtml(kw) + '」' : '還沒有已出貨的訂單') + '</div>';
+  el.querySelectorAll('[data-ros]').forEach(b=> b.onclick = ()=>{
+    const o = findOrderAny(b.dataset.ros); if(!o) return;
+    const its = (o.items || []).filter(it=> !it.deleted && OS_DONE.includes(it.status));
+    if(its.length) printOrderSheetGroups([{ order:o, items:its }]);
+  });
 }
 // ---- 👥 客戶清單：所有客戶、幾張訂單、最近一次下單、常訂的品項；可以改名／合併 ----
 function renderCustomerList(){
