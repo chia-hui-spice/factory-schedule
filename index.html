@@ -821,9 +821,16 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .fg-neg-banner{ margin:0 0 10px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--red); background:rgba(231,76,60,0.10); color:var(--red); font-size:15px; font-weight:700; line-height:1.6; }
 .material-item-stock.neg{ color:var(--red) !important; font-weight:900; }
 .coa-na-btn{ flex:0 0 auto; padding:10px 14px !important; font-size:14.9px !important; font-weight:800; border-color:var(--ink-dim) !important; color:var(--ink-dim) !important; }
-#osSearch, #shSearch, #rosSearch{ background:var(--panel, #24272c); color:var(--ink); border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; }
+#osSearch, #shSearch, #rosSearch, #qlSearch{ background:var(--panel, #24272c); color:var(--ink); border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; }
 .ros-row{ display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line); } .ros-main{ flex:1; min-width:0; font-size:16px; } .ros-sub{ font-size:13px; color:var(--ink-dim); margin-top:2px; }
 .ros-print{ flex:0 0 auto; padding:8px 14px; border-radius:10px; border:1.5px solid var(--green); background:rgba(46,204,113,0.10); color:var(--green); font-size:15px; font-weight:800; cursor:pointer; }
+.ql-bar{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px; } .ql-bar select{ width:auto; padding:6px 8px; font-size:15px; }
+.ql-list{ max-height:52vh; overflow:auto; border:1px solid var(--line); border-radius:12px; }
+.ql-row{ display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); } .ql-row.on{ background:rgba(242,184,0,0.08); } .ql-row.nocode{ opacity:.5; }
+.ql-row label{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15.5px; cursor:pointer; } .ql-row small{ color:var(--ink-dim); }
+.ql-code{ font-family:Consolas,monospace; color:var(--amber); } .ql-n{ white-space:nowrap; display:flex; align-items:center; gap:4px; font-size:14px; } .ql-num{ width:60px !important; padding:5px !important; text-align:center; }
+.ql-warn{ padding:8px 10px; color:var(--red); font-size:14px; font-weight:700; border-bottom:1px solid var(--line); }
+#qlOverlay input[type=checkbox]{ width:22px !important; height:22px !important; flex:0 0 22px; margin:0; accent-color:var(--amber); }
 .osp-order{ border:1.5px solid var(--line); border-radius:12px; padding:8px 10px; margin-bottom:8px; } .osp-order.on{ border-color:var(--teal); background:rgba(63,184,175,0.07); }
 .osp-head{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .osp-head label{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; font-size:16px; cursor:pointer; }
 .osp-no{ font-size:13px; color:var(--ink-dim); } .osp-meta{ font-size:13.5px; color:var(--ink-dim); }
@@ -1783,6 +1790,8 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
     <button type="button" id="btnHalalOverview" style="width:100%; margin:4px 0 6px 0; padding:12px 14px; font-size:17px; font-weight:800; color:var(--green); background:rgba(76,168,114,0.10); border:2px dashed var(--green); border-radius:12px; cursor:pointer;">🕌 清真管理總覽（證書到期、配方檢查）</button>
     <button type="button" id="btnOpenBulkImport" style="width:100%; margin:4px 0 12px 0; padding:12px 14px; font-size:17px; font-weight:800; color:var(--teal); background:rgba(43,182,163,0.10); border:2px dashed var(--teal); border-radius:12px; cursor:pointer;">📤 Excel 批次建檔（原料／添加物／包材／半成品／成品）</button>
 
+    <button type="button" id="btnQrLabels" style="width:100%; margin:0 0 12px 0; padding:12px 14px; font-size:17px; font-weight:800; color:var(--amber); background:rgba(242,184,0,0.10); border:2px solid var(--amber); border-radius:12px; cursor:pointer;">🖨 列印料號 QR 標籤（貼在產品、原料架、包材上）</button>
+
     <div class="report-tabs" id="bomTabs">
       <button type="button" class="i18n report-tab active" data-bom-tab="receipts">📥 原料進貨</button>
       <button type="button" class="i18n report-tab" data-bom-tab="materials">📦 原料庫存</button>
@@ -2533,6 +2542,22 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   </div>
 </div>
 
+<div class="overlay" id="qlOverlay" style="z-index:58;">
+  <div class="sheet" style="max-width:860px;">
+    <div class="sheet-handle"></div>
+    <h2>🖨 列印料號 QR 標籤</h2>
+    <div class="report-updated">勾要印的品項、填張數。QR Code 內容就是料號，用 📷 或掃描槍掃就會跳出那個品項。</div>
+    <div id="qlKinds" class="zov-chips"></div>
+    <input type="text" id="qlSearch" placeholder="🔍 用品名、料號搜尋" autocomplete="off" style="width:100%; margin:4px 0 6px; font-size:17px;">
+    <div class="ql-bar"><label class="sh-all"><input type="checkbox" id="qlAll"> 全選目前列出的</label><label class="pg-size">標籤 <select id="qlSize"><option value="l100x75">10 × 7.5 公分（標籤機）</option><option value="l100x100">10 × 10 公分（標籤機）</option><option value="a4x8">A4 一頁 8 張（剪開）</option></select></label></div>
+    <div id="qlList" class="ql-list"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn-secondary" id="qlCancel">返回</button>
+      <button type="button" class="btn-primary" id="qlPrint">🖨 列印</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="scanOverlay" style="z-index:70;">
   <div class="sheet" style="max-width:640px;">
     <div class="sheet-handle"></div>
@@ -3035,7 +3060,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.02-10';
+const APP_VERSION = '2026.12.02-11';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -6317,7 +6342,16 @@ function handleScan(text){
     return;
   }
   const fg = findFgByCode(text);
-  if(fg){
+  const invHit = findInvByCode(text);
+  if(fg && invHit && !handleScan._pick){
+    beep(true);
+    showScanResult('這個料號有兩個品項用', '「' + escapeHtml(text) + '」同時是成品「' + escapeHtml(fg.product) + '」和' + INVENTORY_KIND_CONFIG[invHit.kind].label + '「' + escapeHtml(invHit.m.name || '') + '」的料號，要看哪一個？<div class="scan-hint">建議改成不一樣的料號，掃描比較不會混淆</div>', [
+      { label:'🏷 成品 ' + fg.product, run: ()=>{ handleScan._pick = 'fg'; handleScan(text); handleScan._pick = null; } },
+      { label: INV_KIND_ICON[invHit.kind] + ' ' + INVENTORY_KIND_CONFIG[invHit.kind].label + ' ' + (invHit.m.name || ''), run: ()=>{ handleScan._pick = 'inv'; handleScan(text); handleScan._pick = null; } }
+    ]);
+    return;
+  }
+  if(fg && handleScan._pick !== 'inv'){
     beep(true);
     const stock = finishedGoodTotalStock(fg);
     const open = []; orders.forEach(o=> (o.items || []).forEach(it=>{ if(!it.deleted && it.product === fg.product && (it.spec || '') === (fg.spec || '') && !['qc','cancelled','shipped'].includes(it.status)) open.push({ o, it }); }));
@@ -6391,6 +6425,78 @@ document.getElementById('scanManual').addEventListener('keydown', (e)=>{
 document.getElementById('tabSearchInput').addEventListener('keydown', (e)=>{
   if(e.key === 'Enter' && /^CH\|/.test(e.target.value.trim())){ e.preventDefault(); const v = e.target.value.trim(); e.target.value = ''; e.target.dispatchEvent(new Event('input', { bubbles:true })); handleScan(v); }
 });
+// ---- 🖨 列印料號 QR 標籤（成品、原料、添加物、包材） ----
+const QL_KINDS = [['fg','🏷 成品'],['material','📦 原料'],['additive','🧂 添加物'],['packaging','🛍 包材']];
+let qlKind = 'fg'; const qlSel = new Map();   // key = kind|id → 張數
+function qlItems(kind){
+  if(kind === 'fg') return (finishedGoods || []).map(f=> ({ id:f.id, code: fgCodesOf(f)[0] || '', name: f.product, sub: f.spec || '', kindLabel:'成品' }));
+  const cfg = INVENTORY_KIND_CONFIG[kind];
+  return cfg.getList().map(m=> ({ id:m.id, code: String(m.code || '').trim(), name: m.name || '', sub: [m.unit ? '單位 ' + m.unit : '', m.supplier ? m.supplier : ''].filter(Boolean).join('・'), kindLabel: cfg.label }));
+}
+function openQrLabels(){
+  try{ const sv = localStorage.getItem('qlSize'); if(sv) document.getElementById('qlSize').value = sv; }catch(e){}
+  document.getElementById('qlSearch').value = '';
+  ensureQrGen().catch(()=>{});
+  renderQrLabels();
+  document.getElementById('qlOverlay').classList.add('show');
+}
+function renderQrLabels(){
+  document.getElementById('qlKinds').innerHTML = QL_KINDS.map(([k, t])=>{
+    const n = Array.from(qlSel.keys()).filter(x=> x.startsWith(k + '|')).length;
+    return '<button type="button" class="zov-chip' + (qlKind === k ? ' on' : '') + '" data-qlk="' + k + '">' + t + (n ? ' <b>' + n + '</b>' : '') + '</button>';
+  }).join('');
+  document.querySelectorAll('#qlKinds [data-qlk]').forEach(b=> b.onclick = ()=>{ qlKind = b.dataset.qlk; renderQrLabels(); });
+  const kw = (document.getElementById('qlSearch').value || '').trim().toLowerCase();
+  let list = qlItems(qlKind).filter(x=> !kw || [x.name, x.code, x.sub].some(v=> String(v || '').toLowerCase().includes(kw)));
+  list.sort((a, b)=> (!a.code) - (!b.code) || String(a.code).localeCompare(String(b.code), undefined, { numeric:true }) || a.name.localeCompare(b.name, 'zh-Hant'));
+  const noCode = list.filter(x=> !x.code).length;
+  document.getElementById('qlList').innerHTML = (noCode ? '<div class="ql-warn">⚠ 有 ' + noCode + ' 項還沒有料號（排在最後面，不能印），請先到進銷存補料號</div>' : '') +
+    (list.map(x=>{
+      const key = qlKind + '|' + x.id, n = qlSel.get(key) || 0;
+      return '<div class="ql-row' + (x.code ? '' : ' nocode') + (n ? ' on' : '') + '"><label><input type="checkbox" class="ql-chk" data-k="' + key + '"' + (n ? ' checked' : '') + (x.code ? '' : ' disabled') + '> <b class="ql-code">' + escapeHtml(x.code || '沒有料號') + '</b> ' + escapeHtml(x.name) + (x.sub ? ' <small>' + escapeHtml(x.sub) + '</small>' : '') + '</label>' +
+        (x.code ? '<span class="ql-n">印 <input type="number" class="ql-num" data-k="' + key + '" min="1" max="100" value="' + (n || 1) + '"> 張</span>' : '') + '</div>';
+    }).join('') || '<div style="padding:16px; text-align:center; color:var(--ink-dim);">沒有符合的品項</div>');
+  const all = list.filter(x=> x.code);
+  document.getElementById('qlAll').checked = all.length > 0 && all.every(x=> qlSel.has(qlKind + '|' + x.id));
+  document.getElementById('qlAll').onchange = (e)=>{ all.forEach(x=>{ const k = qlKind + '|' + x.id; if(e.target.checked){ if(!qlSel.has(k)) qlSel.set(k, 1); } else qlSel.delete(k); }); renderQrLabels(); };
+  document.querySelectorAll('#qlList .ql-chk').forEach(c=> c.onchange = ()=>{ if(c.checked){ const ni = document.querySelector('#qlList .ql-num[data-k="' + c.dataset.k + '"]'); qlSel.set(c.dataset.k, Math.max(1, parseInt(ni && ni.value, 10) || 1)); } else qlSel.delete(c.dataset.k); renderQrLabels(); });
+  document.querySelectorAll('#qlList .ql-num').forEach(ni=> ni.onchange = ()=>{ const v = Math.min(100, Math.max(1, parseInt(ni.value, 10) || 1)); qlSel.set(ni.dataset.k, v); renderQrLabels(); });
+  const total = Array.from(qlSel.values()).reduce((a, b)=> a + b, 0);
+  document.getElementById('qlPrint').textContent = '🖨 列印（' + qlSel.size + ' 項・共 ' + total + ' 張）';
+  document.getElementById('qlPrint').disabled = !total;
+}
+document.getElementById('btnQrLabels').onclick = openQrLabels;
+document.getElementById('qlSearch').oninput = renderQrLabels;
+document.getElementById('qlCancel').onclick = ()=> document.getElementById('qlOverlay').classList.remove('show');
+document.getElementById('qlSize').onchange = (e)=>{ try{ localStorage.setItem('qlSize', e.target.value); }catch(err){} };
+document.getElementById('qlPrint').onclick = async ()=>{
+  try{ await ensureQrGen(); }catch(e){ showToast('QR Code 元件載入失敗，請確認網路後再試一次'); return; }
+  const size = document.getElementById('qlSize').value;
+  const labels = [];
+  QL_KINDS.forEach(([k])=>{ const items = qlItems(k); items.forEach(x=>{ const n = qlSel.get(k + '|' + x.id); if(n && x.code) for(let i = 0; i < n; i++) labels.push(x); }); });
+  if(!labels.length) return;
+  const esc = escapeHtml;
+  const S = size === 'l100x100' ? { pw:100, ph:100, w:99.4, h:99.2, pad:5 } : size === 'a4x8' ? { pw:210, ph:297, w:105, h:74.25, pad:6, grid:true } : { pw:100, ph:75, w:99.4, h:74.2, pad:4 };
+  const qr = Math.min(S.h - S.pad * 2, S.w * 0.45);
+  const codeFs = (code)=> Math.max(5, Math.min(S.h * 0.17, (S.w - qr - S.pad * 3) * 0.95 / Math.max(4, Array.from(code).length * 0.62)));
+  const nameFs = (name)=> Math.max(3.5, Math.min(S.h * 0.11, (S.w - qr - S.pad * 3) * 2 / Math.max(2, Array.from(name).length)));
+  const one = (x)=> '<div class="ql" style="width:' + S.w + 'mm; height:' + S.h + 'mm; padding:' + S.pad + 'mm;">' +
+    '<div class="ql-q" style="width:' + qr + 'mm; height:' + qr + 'mm;">' + qrSvg(x.code) + '</div>' +
+    '<div class="ql-t"><div class="ql-k">' + esc(x.kindLabel) + '</div><div class="ql-c" style="font-size:' + codeFs(x.code) + 'mm;">' + esc(x.code) + '</div><div class="ql-nm" style="font-size:' + nameFs(x.name) + 'mm;">' + esc(x.name) + '</div>' + (x.sub ? '<div class="ql-s">' + esc(x.sub) + '</div>' : '') + '</div></div>';
+  const body = S.grid ? '<div class="ql-grid">' + labels.map(one).join('') + '</div>' : labels.map(one).join('');
+  const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>料號 QR 標籤</title><style>' +
+    '@page{ size:' + S.pw + 'mm ' + S.ph + 'mm; margin:0; } html,body{ margin:0; padding:0; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
+    '.ql{ box-sizing:border-box; display:flex; align-items:center; gap:4mm; overflow:hidden; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; background:#fff; ' + (S.grid ? 'border:0.2mm dashed #bbb;' : 'page-break-after:always; break-after:page;') + ' }' +
+    '.ql-q{ flex:0 0 auto; } .ql-q svg{ width:100%; height:100%; display:block; } .ql-t{ flex:1; min-width:0; display:flex; flex-direction:column; gap:1.5mm; }' +
+    '.ql-k{ font-size:3.2mm; color:#555; } .ql-c{ font-weight:900; font-family:Arial,Helvetica,sans-serif; letter-spacing:0.2mm; line-height:1.05; word-break:break-all; } .ql-nm{ font-weight:800; line-height:1.2; word-break:break-all; } .ql-s{ font-size:3.2mm; color:#333; }' +
+    '.ql-grid{ display:grid; grid-template-columns:repeat(2, 105mm); grid-auto-rows:74.25mm; } .ql-grid .ql:nth-child(8n){ page-break-after:always; break-after:page; }' +
+    '.btn{ margin:8px; padding:8px 16px; font-size:16px; } @media print{ .btn{ display:none; } .ql{ border:none' + (S.grid ? ';border:0.2mm dashed #ddd' : '') + '; } }' +
+    '</style></head><body><button class="btn" onclick="window.print()">🖨 列印</button>' + body +
+    '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 400); };<\/script></body></html>';
+  const w = window.open('', '_blank');
+  if(!w){ showToast('瀏覽器擋住了列印視窗，請允許彈出視窗後再試一次'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+};
 // ---- 🖨 生產/出貨聯繫單（跟以前紙本一樣的表格，A4 橫印） ----
 // 選訂單、選品項：可以把好幾張訂單的品項印在同一張聯繫單
 let osSel = new Set(), osOpenOrders = new Set(), osMode = 'done';
