@@ -820,6 +820,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .fb-neg{ margin:6px 0; padding:8px 10px; border-radius:10px; border:1.5px solid var(--red); background:rgba(231,76,60,0.10); color:var(--red); font-size:14.5px; line-height:1.6; }
 .fg-neg-banner{ margin:0 0 10px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--red); background:rgba(231,76,60,0.10); color:var(--red); font-size:15px; font-weight:700; line-height:1.6; }
 .material-item-stock.neg{ color:var(--red) !important; font-weight:900; }
+.coa-na-btn{ flex:0 0 auto; padding:10px 14px !important; font-size:14.9px !important; font-weight:800; border-color:var(--ink-dim) !important; color:var(--ink-dim) !important; }
 .qty-btn{ border-color:var(--orange); color:var(--orange); }
 .qty-changed{ display:inline-block; margin-left:6px; font-size:13px; font-weight:800; color:var(--orange); border:1px dashed var(--orange); border-radius:6px; padding:0 6px; }
 .code-line{ margin-top:4px; min-height:0; }
@@ -2969,7 +2970,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.02-2';
+const APP_VERSION = '2026.12.02-3';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -5409,7 +5410,7 @@ function coaValuesHtml(order, item){
     '<div class="cv-head"><b>🧪 品管確認數值</b><span style="color:' + (all ? 'var(--green)' : filled ? 'var(--amber)' : 'var(--ink-dim)') + '; font-weight:800;">' + (all ? '✅ 已填完' : filled ? '已填 ' + filled + ' / ' + fields.length : '尚未填寫') + '</span></div>' +
     '<div class="cv-grid">' + fields.map(([label, k])=>{
       const v = String(item[k] || '').trim();
-      return '<div><span>' + label + '</span>' + (v ? '<b>' + escapeHtml(v) + '</b>' : '<i>未填</i>') + '</div>';
+      return '<div><span>' + label + '</span>' + (v === '不適用' ? '<b style="color:var(--ink-dim);">不適用</b>' : v ? '<b>' + escapeHtml(v) + '</b>' : '<i>未填</i>') + '</div>';
     }).join('') +
     (function(){
       const cur = effectiveCoaConfirmBy(item);
@@ -7614,6 +7615,22 @@ document.querySelectorAll('.coa-nd-btn').forEach(btn=>{
     input.dispatchEvent(new Event('input', { bubbles:true }));
     showToast('已帶入 ND（未檢出）');
   };
+});
+// 「不適用」：這個產品不用驗這一項時按（2026.12.02），算已填寫
+const COA_NA = '不適用';
+[['fCoaMoisture', false], ['fCoaWaterActivity', false], ['fCoaTotalPlateCount', true], ['fCoaColiform', true], ['fCoaEcoli', true]].forEach(([id, hasRow])=>{
+  const input = document.getElementById(id); if(!input) return;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'split-btn coa-na-btn'; btn.dataset.naTarget = id; btn.textContent = '不適用';
+  btn.onclick = ()=>{
+    const on = input.value.trim() !== COA_NA;
+    input.value = on ? COA_NA : '';
+    input.dispatchEvent(new Event('input', { bubbles:true }));
+    showToast(on ? '已設為「不適用」' : '已取消「不適用」');
+  };
+  const row = hasRow ? input.parentElement.querySelector('.coa-nd-btn') : null;
+  if(row) row.insertAdjacentElement('afterend', btn);
+  else { const wrap = document.createElement('div'); wrap.style.cssText = 'display:flex; justify-content:flex-end; margin-top:6px;'; wrap.appendChild(btn); input.insertAdjacentElement('afterend', wrap); }
 });
 setupScientificNotationHelper('fCoaTotalPlateCount', 'fCoaPlateCountBase', 'fCoaPlateCountExp', 'btnFillPlateCount', 'coaPlateCountPreview');
 setupScientificNotationHelper('fCoaColiform', 'fCoaColiformBase', 'fCoaColiformExp', 'btnFillColiform', 'coaColiformPreview');
