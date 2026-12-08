@@ -3060,7 +3060,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.08-2';
+const APP_VERSION = '2026.12.08-3';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -8334,6 +8334,15 @@ function fgCodesOf(f){ return [f.code, f.halalCode].filter(Boolean); }
 // 打訂單時不顯示「F-」開頭的料號（2026.12.01）；只有 F- 料號的產品也不列在下單的選項裡
 function isFCode(c){ return /^F-/i.test(String(c || '').trim()); }
 function orderCodesOf(f){ return fgCodesOf(f).filter(c=> !isFCode(c)); }
+// 打訂單的選單只列出有 A-／S- 料號的（2026.12.08）
+const isOrderCode = (c)=> /^[AS]-/i.test(String(c || '').trim());
+function hasOrderableCode(n){ return (finishedGoods || []).some(f=> f.product === n && fgCodesOf(f).some(isOrderCode)); }
+// 這個產品可以下單的規格；有不填規格的通用料號就回傳 null（表示每個規格都可以）
+function orderableSpecsFor(n){
+  const fs = (finishedGoods || []).filter(f=> f.product === n && fgCodesOf(f).some(isOrderCode));
+  if(fs.some(f=> !(f.spec || '').trim())) return null;
+  return Array.from(new Set(fs.map(f=> f.spec)));
+}
 function isFOnlyProduct(n){ const fs = (finishedGoods || []).filter(f=> f.product === n && fgCodesOf(f).length); return fs.length > 0 && fs.every(f=> !orderCodesOf(f).length); }
 function orderCodeText(it){
   const f = (finishedGoods || []).find(x=> x.product === it.product && (x.spec || '') === (it.spec || '') && fgCodesOf(x).length) || genericFgFor(it.product);
@@ -8365,10 +8374,10 @@ function isAProduct(n){ return (finishedGoods || []).some(f=> f.product === n &&
 function aCodeOf(n){ let best = ''; (finishedGoods || []).forEach(f=>{ if(f.product === n) fgCodesOf(f).forEach(c=>{ if(/^A-/i.test(c) && (!best || c.localeCompare(best, undefined, { numeric:true }) < 0)) best = c; }); }); return best; }
 function aFirst(names){ const a = [], b = []; names.forEach(n=> (isAProduct(n) ? a : b).push(n)); a.sort((x, y)=> aCodeOf(x).localeCompare(aCodeOf(y), undefined, { numeric:true })); return a.concat(b); }
 function codeOptionsHtml(){
-  const fgs = (finishedGoods || []).filter(f=> orderCodesOf(f).length);
+  const fgs = (finishedGoods || []).filter(f=> fgCodesOf(f).some(isOrderCode));
   const isA = f=> orderCodesOf(f).some(c=> /^A-/i.test(c));
-  const firstCode = f=> orderCodesOf(f).find(c=> /^A-/i.test(c)) || orderCodesOf(f)[0];
-  return fgs.filter(isA).sort((x, y)=> firstCode(x).localeCompare(firstCode(y), undefined, { numeric:true })).concat(fgs.filter(f=> !isA(f))).map(f=> '<option value="' + escapeHtml(orderCodesOf(f)[0]) + '" label="' + escapeHtml(f.product + (f.spec ? ' ' + f.spec : '')) + '">').join('');
+  const firstCode = f=> fgCodesOf(f).find(c=> /^A-/i.test(c)) || fgCodesOf(f).find(isOrderCode);
+  return fgs.filter(isA).sort((x, y)=> firstCode(x).localeCompare(firstCode(y), undefined, { numeric:true })).concat(fgs.filter(f=> !isA(f))).map(f=> '<option value="' + escapeHtml(firstCode(f)) + '" label=""' + escapeHtml(f.product + (f.spec ? ' ' + f.spec : '')) + '">').join('');
 }
 // 訂單確認、庫存確認、排程生產：品項旁邊顯示料號
 // 料號是跟著「品名＋規格」：同一個產品不同規格可以有不同料號，只顯示這個規格自己的料號
@@ -8398,7 +8407,7 @@ function populateProductSuggestions(customerName){
   listEl.innerHTML = orderedProducts.map(n=>'<option value="'+escapeHtml(n)+'">').join('');
   // 下單用的清單：品名旁邊帶料號，也可以直接打料號找產品
   const ol = document.getElementById('orderProductSuggestions');
-  if(ol) ol.innerHTML = aFirst(orderedProducts.filter(n=> !isFOnlyProduct(n))).map(productOptionHtml).join('') + codeOptionsHtml();
+  if(ol) ol.innerHTML = aFirst(orderedProducts.filter(n=> hasOrderableCode(n))).map(productOptionHtml).join('') + codeOptionsHtml();
 }
 function populateSupplierManufacturerSuggestions(){
   const suppliers = new Set();
@@ -8415,6 +8424,15 @@ function populateSupplierManufacturerSuggestions(){
 }
 function populateSpecSelect(selectId, customId, productName, currentValue){
   const select = document.getElementById(selectId);
+  const okSpecs = selectId === 'fSpec' ? orderableSpecsFor(productName) : null;
+  if(okSpecs && okSpecs.length){   // 打訂單：只列出這個產品有 A-／S- 料號的規格
+    let h = '<option value="">請選擇（有料號的規格 ' + okSpecs.length + ' 種）</option>';
+    okSpecs.forEach(x=>{ h += '<option value="'+escapeHtml(x)+'">'+escapeHtml(x)+'</option>'; });
+    h += '<option value="自訂">自訂</option>';
+    select.innerHTML = h;
+    setPickerValue(selectId, customId, currentValue || (okSpecs.length === 1 ? okSpecs[0] : ''));
+    return;
+  }
   const productSpecs = getSpecsForProduct(productName);
   // 這個產品之前用過的規格排在最上面，方便快速選；沒用過的規格也保留在下面，避免真的要用別的規格時選不到
   const orderedSpecs = productSpecs.length > 0
@@ -8867,7 +8885,7 @@ function qoRefreshProductList(){
   const cust = document.getElementById('qoCustomer').value.trim();
   const mine = getProductsForCustomer(cust);
   const all = getAllKnownProductNames();
-  document.getElementById('qoProductList').innerHTML = aFirst(mine.concat(all.filter(n=>!mine.includes(n))).filter(n=> !isFOnlyProduct(n))).map(productOptionHtml).join('') + codeOptionsHtml();
+  document.getElementById('qoProductList').innerHTML = aFirst(mine.concat(all.filter(n=>!mine.includes(n))).filter(n=> hasOrderableCode(n))).map(productOptionHtml).join('') + codeOptionsHtml();
 }
 function renderQoRecent(){
   const cust = document.getElementById('qoCustomer').value.trim();
@@ -8896,7 +8914,7 @@ function qoCustomerHistory(cust, withNoCode){
     });
   });
   const all = Array.from(map.values());
-  all.forEach(h=> h.code = orderCodeText({ product: h.product, spec: h.spec }));   // F- 料號不算
+  all.forEach(h=> h.code = aCodeFor(h.product, h.spec));   // 只有 A-／S- 料號才算
   return withNoCode ? all : all.filter(h=> h.code);
 }
 let qoPickHist = [], qoPickSel = new Set(), qoPickMode = 'quick';
@@ -9052,6 +9070,8 @@ async function qoCopyOrder(orderId){
   const firstQty = document.querySelector('#qoRows .qoQty'); if(firstQty){ firstQty.focus(); firstQty.select(); }
 }
 function qoSpecOptionsHtml(product){
+  const ok = orderableSpecsFor(product);
+  if(ok && ok.length) return ok.map(x=>'<option value="'+escapeHtml(x)+'">').join('');   // 只列出有料號的規格
   const mine = getSpecsForProduct(product);
   return mine.concat(ALL_SPEC_OPTIONS.filter(x=>!mine.includes(x))).map(x=>'<option value="'+escapeHtml(x)+'">').join('');
 }
@@ -9084,8 +9104,9 @@ function renderQoRows(){
       refreshCode();
       document.getElementById('qoSpec' + i).innerHTML = qoSpecOptionsHtml(p.value.trim());
       { const vd = lastVendorDirectFor(p.value.trim()); if(vd !== !!qoRows[i].vendorDirect){ qoRows[i].vendorDirect = vd; const vb = el.querySelector('.qo-vd'); if(vb) vb.classList.toggle('on', vd); } }
-      const mine = getSpecsForProduct(p.value.trim());
-      if(!sp.value && mine.length === 1){ sp.value = mine[0]; qoRows[i].spec = mine[0]; } // 只有一種常用規格就直接帶入
+      const okSpecs = orderableSpecsFor(p.value.trim());
+      const mine = (okSpecs && okSpecs.length) ? okSpecs : getSpecsForProduct(p.value.trim());
+      if(!sp.value && mine.length === 1){ sp.value = mine[0]; qoRows[i].spec = mine[0]; refreshCode(); } // 只有一種（有料號的）規格就直接帶入
     });
     const bx = el.querySelector('.qoBox');
     const autoBox = ()=>{
@@ -9467,6 +9488,9 @@ document.getElementById('fProduct').addEventListener('change', ()=>{
     inp.dispatchEvent(new Event('change', { bubbles:true }));
     setTimeout(()=>{ try{ populateSpecSelect('fSpec', 'fSpecCustom', f.product, f.spec || ''); }catch(e){} updateSheetProductCode(); }, 0);
     showToast('料號 ' + typedCode + ' → ' + f.product + (f.spec ? '（' + f.spec + '）' : ''));
+  }else{
+    // 選了品名：規格選單換成這個產品有料號的規格
+    try{ populateSpecSelect('fSpec', 'fSpecCustom', inp.value.trim(), getPickerValue('fSpec', 'fSpecCustom')); }catch(e){}
   }
   updateSheetProductCode();
 });
