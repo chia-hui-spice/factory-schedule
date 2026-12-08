@@ -3060,7 +3060,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.07-1';
+const APP_VERSION = '2026.12.08-2';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -9193,6 +9193,24 @@ async function confirmNotDuplicate(customer, rows){
   mEl.style.whiteSpace = oldWs;
   return ok;
 }
+// 打訂單限制：品項一定要有「A-」或「S-」（樣品）開頭的料號才能下單（2026.12.08）
+function aCodeFor(product, spec){
+  const ns = normalizeSpec(spec || '');
+  const isA = (f)=> fgCodesOf(f).find(c=> /^[AS]-/i.test(String(c).trim()));
+  const exact = (finishedGoods || []).find(f=> f.product === product && normalizeSpec(f.spec || '') === ns && isA(f));
+  if(exact) return isA(exact);
+  const generic = (finishedGoods || []).find(f=> f.product === product && !(f.spec || '').trim() && isA(f));
+  return generic ? isA(generic) : '';
+}
+function noACodeMessage(list){
+  return '下面的品項沒有「A-」或「S-」（樣品）開頭的料號，不能下單：\n\n' + list.map(x=> '・' + x).join('\n') +
+    '\n\n請先到 📦 進銷存 →「🏷 成品庫存」幫這個「品名＋規格」建 A- 料號（樣品用 S-），再回來打訂單。\n（品名、規格要跟成品資料一模一樣）';
+}
+async function alertNoACode(list){
+  const mEl = document.getElementById('confirmMessage'); const old = mEl.style.whiteSpace; mEl.style.whiteSpace = 'pre-line';
+  if(typeof showAlert === 'function') await showAlert(noACodeMessage(list), '🚫 沒有 A- / S- 料號'); else await showConfirm(noACodeMessage(list), '🚫 沒有 A- / S- 料號');
+  mEl.style.whiteSpace = old;
+}
 let _orderSaving = false;
 document.getElementById('qoSave').onclick = async ()=>{
   if(_orderSaving) return;   // 防止連按兩下建立兩張
@@ -9222,6 +9240,8 @@ async function qoSaveOrder(){
     if(!(parseInt(r.qty, 10) > 0)) problems.push('第' + n + '列的數量');
   });
   if(problems.length){ showToast('請填寫：' + problems.join('、')); return; }
+  { const bad = rows.map((r, i)=> ({ r, n: qoRows.indexOf(r) + 1 })).filter(x=> !aCodeFor(x.r.product, x.r.spec || ''));
+    if(bad.length){ await alertNoACode(bad.map(x=> '第' + x.n + '列　' + x.r.product + (x.r.spec ? '　' + x.r.spec : ''))); return; } }
   const filledBy = qoGetFilledBy();
   const coa = document.getElementById('qoCoa').value;
   const note = document.getElementById('qoNote').value.trim();
@@ -9321,6 +9341,12 @@ async function handleSaveOrderInner(){
   if(!qty) missing.push('數量');
   if(!due) missing.push('預計需求出貨日期');
   if(missing.length > 0){ showToast('請填寫：' + missing.join('、')); return; }
+  { // 新增品項、或改了品名／規格：一定要有 A- 料號
+    const o0 = editingOrderId && orders.find(x=> x.id === editingOrderId);
+    const it0 = o0 && editingItemId && (o0.items || []).find(i=> i.id === editingItemId);
+    const changed = !it0 || it0.product !== product || normalizeSpec(it0.spec || '') !== normalizeSpec(spec || '');
+    if(changed && !aCodeFor(product, spec)){ await alertNoACode([product + (spec ? '　' + spec : '')]); return; }
+  }
 
   const itemPayload = {
     product, spec, qty, actualYieldQty, due, origin, productExpDate, productMfgDate, productBatchNo, packagingDate, trayBatchNo, manualMaterialBatches, coa, coaConfirmBy, coaConfirmByCleared, coaDone, needsIrradiation, irradiationLabelConfirm, irradiationDestination, note, noteId, noteIdSrc,
