@@ -885,6 +885,9 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .gs-prod{ font-size:15px; }
 .gs-go{ flex:0 0 auto; padding:7px 14px; font-size:15px; font-weight:900; border-radius:999px; border:none; background:var(--amber); color:#1d1600; cursor:pointer; }
 .gs-here{ flex:0 0 auto; font-size:13px; color:var(--teal); font-weight:800; padding:0 6px; }
+  .fb-inat{font-size:13px; color:var(--blue); background:rgba(37,99,235,.08); border-radius:8px; padding:5px 9px; margin-bottom:6px; line-height:1.5;}
+  .fb-inat span{color:#8a8f98; margin-left:4px;}
+  .fb-inat.none{color:#8a8f98; background:rgba(127,127,127,.08);}
 </style>
 </head>
 <body>
@@ -3060,7 +3063,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.08-3';
+const APP_VERSION = '2026.12.09-1';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -3655,13 +3658,35 @@ function deductFinishedGoodStockFIFO(f, qty){
 function addFinishedGoodBatchStock(f, qty, batchNo, mfgDate, expDate){
   if(!f.batches) f.batches = [];
   const existing = batchNo ? f.batches.find(b=>b.batchNo===batchNo) : null;
+  const now = Date.now();
   if(existing){
     existing.stock = Math.round(((existing.stock||0) + qty) * 1000) / 1000;
     if(mfgDate) existing.mfgDate = mfgDate;
     if(expDate) existing.expDate = expDate;
+    if(qty > 0){ if(!existing.inAt) existing.inAt = fgBatchInTimes(f, existing).first || now; existing.lastInAt = now; }
   }else{
-    f.batches.push({ batchNo: batchNo||'', mfgDate: mfgDate||'', expDate: expDate||'', stock: qty });
+    f.batches.push({ batchNo: batchNo||'', mfgDate: mfgDate||'', expDate: expDate||'', stock: qty, inAt: now, lastInAt: now });
   }
+}
+// 批次入庫時間：新資料記在批次上（inAt 第一次入庫、lastInAt 最近一次入庫）；舊批次沒記的，從出入庫紀錄找
+function fgBatchInTimes(f, b){
+  let first = Number(b.inAt) || 0, last = Number(b.lastInAt) || 0;
+  if((!first || !last) && f && b.batchNo){
+    try{
+      allInventoryTransactions().forEach(t=>{
+        if(t.kind !== 'finishedGood' || t.itemId !== f.id || t.type !== 'in' || (t.batchNo||'') !== b.batchNo || !t.createdAt) return;
+        if(!b.inAt && (!first || t.createdAt < first)) first = t.createdAt;
+        if(!b.lastInAt && (!last || t.createdAt > last)) last = t.createdAt;
+      });
+    }catch(e){}
+  }
+  if(first && last && last < first) last = first;
+  return { first, last };
+}
+function fmtInAt(ts, withTime){
+  if(!ts) return '';
+  const d = new Date(ts), p = (n)=> String(n).padStart(2,'0');
+  return d.getFullYear() + '/' + p(d.getMonth()+1) + '/' + p(d.getDate()) + (withTime === false ? '' : ' ' + p(d.getHours()) + ':' + p(d.getMinutes()));
 }
 let pendingNewFgId = null; // 追蹤透過卡片快速編輯新建、但尚未確認儲存的成品項目
 let semiGoods = []; // [{id, name, unit, batches:[{batchNo, mfgDate, expDate, stock}]}] 跟原料一樣改用批次結構
@@ -13857,8 +13882,8 @@ function renderFinishedGoodList(){
     const activeBatches = (f.batches||[]).filter(b=>(b.stock||0) > 0);
     const metaLine = activeBatches.length === 0 ? ''
       : '<div class="material-item-meta">' + (activeBatches.length === 1
-          ? ('批號 ' + escapeHtml(activeBatches[0].batchNo||'－') + '　有效期限 ' + (activeBatches[0].expDate||'－'))
-          : (activeBatches.length + ' 個批次：' + activeBatches.map(b=>escapeHtml(b.batchNo||'未命名')+'('+escapeHtml(boxPack(f.spec) ? fmtStock(b.stock, f.spec) : String(b.stock))+')').join('、'))) + '</div>';
+          ? ('批號 ' + escapeHtml(activeBatches[0].batchNo||'－') + '　有效期限 ' + (activeBatches[0].expDate||'－') + (fgBatchInTimes(f, activeBatches[0]).first ? '　入庫 ' + fmtInAt(fgBatchInTimes(f, activeBatches[0]).first, false) : ''))
+          : (activeBatches.length + ' 個批次：' + activeBatches.map(b=>{ const t = fgBatchInTimes(f, b).first; return escapeHtml(b.batchNo||'未命名')+'('+escapeHtml(boxPack(f.spec) ? fmtStock(b.stock, f.spec) : String(b.stock))+(t ? '・入庫 ' + fmtInAt(t, false).slice(5) : '')+')'; }).join('、'))) + '</div>';
     return '<div class="material-item" data-fgid="'+f.id+'">' +
       '<div class="material-item-top"><div class="material-item-name">'+(f.code ? escapeHtml(f.code)+(f.halal && f.halalCode ? '／'+escapeHtml(f.halalCode) : '')+' ・ ' : '<span style="color:var(--amber); font-size:13px; border:1px solid var(--amber); border-radius:6px; padding:1px 5px; margin-right:6px;">未設料號</span>')+escapeHtml(f.product)+(f.spec ? '<span class="item-spec"> ・ '+escapeHtml(f.spec)+'</span>' : '')+(f.halal ? ' 🕌清真' : '')+'</div><div class="material-item-stock' + (total < 0 ? ' neg' : '') + '">'+ (total < 0 ? '⚠ ' : '') + escapeHtml(fmtStock(total, f.spec, f.unit||'')) +'</div></div>' +
       metaLine +
@@ -13922,8 +13947,14 @@ function renderFgBatchLotList(batches){
     container.innerHTML = '<div class="ship-list-empty" style="margin-bottom:8px;">還沒有任何批次，點下面「+ 新增批次」加入第一筆</div>';
     return;
   }
+  const fgCur = editingFgId ? finishedGoods.find(x=> x.id === editingFgId) : null;
   container.innerHTML = list.map((b, idx)=>{
-    return '<div class="material-batch-row" data-idx="'+idx+'">' +
+    const tm = fgBatchInTimes(fgCur, b);
+    const inLine = tm.first
+      ? '<div class="fb-inat">📥 入庫時間：<b>' + fmtInAt(tm.first) + '</b>' + (tm.last && fmtInAt(tm.last) !== fmtInAt(tm.first) ? '<span>（最近一次補入 ' + fmtInAt(tm.last) + '）</span>' : '') + '</div>'
+      : '<div class="fb-inat none">📥 入庫時間：' + ((b.batchNo||b.stock) ? '沒有紀錄（舊資料）' : '儲存後記錄') + '</div>';
+    return '<div class="material-batch-row" data-idx="'+idx+'" data-inat="'+(b.inAt||'')+'" data-lastinat="'+(b.lastInAt||'')+'">' +
+      inLine +
       '<div class="field"><label>批號</label><input type="text" class="fbBatchNo" placeholder="批號" value="'+escapeHtml(b.batchNo||'')+'"></div>' +
       '<div class="row2">' +
         '<div class="field"><label>製造日期</label><input type="date" class="fbMfgDate" value="'+escapeHtml(b.mfgDate||'')+'"></div>' +
@@ -13947,12 +13978,17 @@ function renderFgBatchLotList(batches){
   });
 }
 function getFgBatchLotsFromForm(){
-  return Array.from(document.querySelectorAll('#fgBatchList .material-batch-row')).map(row=>({
-    batchNo: row.querySelector('.fbBatchNo').value.trim(),
-    mfgDate: row.querySelector('.fbMfgDate').value,
-    expDate: row.querySelector('.fbExpDate').value,
-    stock: readFbStock(row)
-  }));
+  return Array.from(document.querySelectorAll('#fgBatchList .material-batch-row')).map(row=>{
+    const o = {
+      batchNo: row.querySelector('.fbBatchNo').value.trim(),
+      mfgDate: row.querySelector('.fbMfgDate').value,
+      expDate: row.querySelector('.fbExpDate').value,
+      stock: readFbStock(row)
+    };
+    if(Number(row.dataset.inat)) o.inAt = Number(row.dataset.inat);
+    if(Number(row.dataset.lastinat)) o.lastInAt = Number(row.dataset.lastinat);
+    return o;
+  });
 }
 function updateFgStockTotalDisplay(){
   const total = getFgBatchLotsFromForm().reduce((sum,b)=>sum+(b.stock||0), 0);
@@ -13981,7 +14017,10 @@ function refreshFgBatchStockFieldsKeep(){
     const bx = row.querySelector('.fbBox');
     if(bx){ const per = oldBp ? oldBp.perQty : 1; stock = (parseFloat(bx.value)||0) + (parseFloat(row.querySelector('.fbLoose').value)||0) / per; }
     else stock = parseFloat(row.querySelector('.fbStock').value) || 0;
-    return { batchNo: row.querySelector('.fbBatchNo').value.trim(), mfgDate: row.querySelector('.fbMfgDate').value, expDate: row.querySelector('.fbExpDate').value, stock: Math.round(stock * 1e6) / 1e6 };
+    const o = { batchNo: row.querySelector('.fbBatchNo').value.trim(), mfgDate: row.querySelector('.fbMfgDate').value, expDate: row.querySelector('.fbExpDate').value, stock: Math.round(stock * 1e6) / 1e6 };
+    if(Number(row.dataset.inat)) o.inAt = Number(row.dataset.inat);
+    if(Number(row.dataset.lastinat)) o.lastInAt = Number(row.dataset.lastinat);
+    return o;
   });
   _fgSpecPrev = newSpec;
   renderFgBatchLotList(lots);
@@ -14043,6 +14082,8 @@ document.getElementById('btnSaveFg').onclick = async ()=>{
   const unit = document.getElementById('fgUnit').value.trim();
   const batches = getFgBatchLotsFromForm().filter(b=> b.batchNo || b.mfgDate || b.expDate || b.stock);
   if(!product){ showToast('請填寫產品名稱'); return; }
+  { const fgOld = editingFgId ? finishedGoods.find(x=> x.id === editingFgId) : null; const nowT = Date.now();
+    batches.forEach(b=>{ if(b.inAt) return; const tm = fgBatchInTimes(fgOld, b); if(tm.first){ b.inAt = tm.first; b.lastInAt = tm.last || tm.first; } else if((b.stock||0) > 0 && !(fgOld && (fgOld.batches||[]).some(x=> x.batchNo && x.batchNo === b.batchNo))){ b.inAt = nowT; b.lastInAt = nowT; } }); }
   const dupFg = findDuplicateCode(finishedGoods, code, editingFgId);
   if(dupFg){ showToast('料號 ' + code + ' 已經用在「' + dupFg.product + (dupFg.spec ? '（' + dupFg.spec + '）' : '') + '」，請換一個'); return; }
   const hr = readHalalBox('fg');
