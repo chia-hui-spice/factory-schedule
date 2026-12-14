@@ -887,6 +887,25 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 .gs-here{ flex:0 0 auto; font-size:13px; color:var(--teal); font-weight:800; padding:0 6px; }
   .fb-inat{font-size:13px; color:var(--blue); background:rgba(37,99,235,.08); border-radius:8px; padding:5px 9px; margin-bottom:6px; line-height:1.5;}
   .fb-inat span{color:#8a8f98; margin-left:4px;}
+  .ld-box{margin:8px 0; padding:10px 12px; border-radius:10px; border:2px solid var(--amber); background:rgba(240,173,40,0.12);}
+  .ld-box.ok{border-color:var(--teal); background:rgba(43,182,163,0.10);}
+  .ld-box.ld-ro{border-width:1.5px; font-size:15px;}
+  .ld-title{font-size:16px; font-weight:800; color:var(--amber); margin-bottom:6px; line-height:1.5;}
+  .ld-box.ok .ld-title{color:var(--teal);}
+  .ld-print{font-size:20px; font-weight:900; color:var(--ink); background:var(--panel); border-radius:8px; padding:8px 10px; margin:4px 0 8px;}
+  .ld-grid{display:flex; flex-wrap:wrap; gap:8px;}
+  .ld-grid label{flex:1 1 200px; display:flex; flex-direction:column; gap:3px; font-size:14px; color:var(--ink-dim);}
+  .ld-grid input{font-size:16px; padding:8px; border-radius:8px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);}
+  .ld-cands{margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13.5px; color:var(--ink-dim);}
+  .ld-use{padding:6px 10px; border-radius:8px; border:1.5px solid var(--teal); background:rgba(43,182,163,0.10); color:var(--ink); font-weight:700; cursor:pointer; display:flex; flex-direction:column; align-items:flex-start; font-size:14px;}
+  .ld-use small{font-weight:400; color:var(--ink-dim); font-size:12px;}
+  .ld-hint{margin-top:6px; font-size:13px; color:var(--ink-dim);}
+  .ld-internal{margin-top:8px; font-size:13px; color:var(--ink-dim); line-height:1.5;}
+  .badge.ld-badge{background:rgba(240,173,40,0.18); color:var(--amber); border:1px solid var(--amber);}
+  .os-ld{color:var(--amber); font-weight:700;}
+  .cl-btns{display:flex; flex-direction:column; gap:6px; flex:0 0 auto; align-items:stretch;}
+  .cl-ld{padding:6px 10px; border-radius:8px; border:1.5px solid var(--line); background:var(--panel-raised); color:var(--ink-dim); font-size:13px; cursor:pointer;}
+  .cl-ld.on{border-color:var(--amber); color:var(--amber); background:rgba(240,173,40,0.12);}
   .fb-inway{color:var(--text, inherit); opacity:.9;}
   .fb-inlast{color:#8a8f98; font-size:12px;}
   .fb-inat.none{color:#8a8f98; background:rgba(127,127,127,.08);}
@@ -3065,7 +3084,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.09-2';
+const APP_VERSION = '2026.12.14-1';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -3385,6 +3404,7 @@ function renderCustomerMerge(){
   });
 }
 async function mergeCustomerNames(from, target){
+  try{ if(from.some(n=> custUsesMaterialDate(n)) && !custUsesMaterialDate(target)) await setCustomerRule(target, { labelMaterialDate: true }); }catch(e){}
   const set = new Set(from);
   let n = 0;
   set.add(target); // 順便把前後多打空白的也改好
@@ -4300,6 +4320,83 @@ document.getElementById('idBtn').onclick = ()=>{
   }else showToast('已關閉印尼文');
 };
 applyShowId();
+// ---- 🏷 客戶標籤規則：有些客戶的標籤要印「原料（進口）製造日期／有效日期」，不是廠內製造日期 ----
+// 存在 appData/customerRules {map:{客戶名稱:{labelMaterialDate:true, by, at}}}
+let customerRules = {};
+const customerRulesDocRef = doc(db, dataPrefix, 'customerRules');
+function loadCustomerRules(){
+  onSnapshot(customerRulesDocRef, (snap)=>{
+    customerRules = (snap.exists() && snap.data().map) ? snap.data().map : {};
+    try{ render(); }catch(e){}
+    try{ if(document.getElementById('custListBody')) renderCustomerList(); }catch(e){}
+  }, (err)=> console.error(err));
+}
+function custUsesMaterialDate(name){ const r = customerRules[String(name || '').trim()]; return !!(r && r.labelMaterialDate); }
+async function setCustomerRule(name, patch){
+  name = String(name || '').trim(); if(!name) return false;
+  const next = Object.assign({}, customerRules);
+  const cur = Object.assign({}, next[name] || {}, patch, { by: currentUserEmail || '', at: Date.now() });
+  if(!cur.labelMaterialDate) delete next[name]; else next[name] = cur;
+  try{ await setDoc(customerRulesDocRef, { map: next }); customerRules = next; return true; }
+  catch(e){ console.error(e); showToast('儲存失敗，請檢查網路'); return false; }
+}
+// 這個品項要不要用原料日期印標籤（客戶有設定、或品項上已經填過標籤日期）
+function itemUsesMaterialDate(order, item){ return !item.vendorDirect && (custUsesMaterialDate(order && order.customer) || !!(item.labelMfgDate || item.labelExpDate)); }
+function labelDateMissing(order, item){ return custUsesMaterialDate(order && order.customer) && !item.vendorDirect && (!item.labelMfgDate || !item.labelExpDate); }
+// 可以帶入的原料日期：手動填的原料批號優先，沒有就用系統依配方扣的原料批號（不含包材）
+function materialDateCandidates(item){
+  const manual = (item.manualMaterialBatches || []).filter(b=> b.mfgDate || b.expDate);
+  const src = manual.length ? manual.map(b=> ({ name: b.materialName || '', batchNo: b.batchNo || '', mfgDate: b.mfgDate || '', expDate: b.expDate || '' }))
+    : (item.materialTraceability || []).filter(t=> t.kind !== 'packaging' && (t.mfgDate || t.expDate)).map(t=> ({ name: t.materialName || t.name || '', batchNo: t.batchNo || '', mfgDate: t.mfgDate || '', expDate: t.expDate || '' }));
+  const seen = new Set(); const out = [];
+  src.forEach(c=>{ const k = c.mfgDate + '|' + c.expDate; if(seen.has(k)) return; seen.add(k); out.push(c); });
+  return out;
+}
+function labelDateBoxHtml(order, item){
+  if(!itemUsesMaterialDate(order, item)) return '';
+  const tab = currentTab;
+  const fmtD = (d)=> d ? escapeHtml(String(d).replace(/-/g, '/')) : '<b style="color:var(--red);">未填</b>';
+  const ids = 'data-ld-oid="' + order.id + '" data-ld-iid="' + item.id + '"';
+  const editable = ['labeling','done','refill'].includes(item.status) && tab === item.status;
+  const head = '<div class="ld-title">🏷 這個客戶的標籤要印「<u>原料進口</u>」的製造日期／有效日期</div>';
+  if(!editable){
+    if(!['done','refill','boxing','shipped','coa'].includes(tab)) return '';
+    return '<div class="ld-box ld-ro">🏷 標籤日期（原料）：製造 <b>' + fmtD(item.labelMfgDate) + '</b>　有效 <b>' + fmtD(item.labelExpDate) + '</b></div>';
+  }
+  const cands = materialDateCandidates(item);
+  const candHtml = cands.length
+    ? '<div class="ld-cands"><span>從原料批號帶入：</span>' + cands.map((c, i)=> '<button type="button" class="ld-use" ' + ids + ' data-ld-m="' + escapeHtml(c.mfgDate) + '" data-ld-e="' + escapeHtml(c.expDate) + '">' + escapeHtml((c.name ? c.name + ' ' : '') + (c.batchNo || '')) + '<small>製 ' + escapeHtml(c.mfgDate || '－') + '／效 ' + escapeHtml(c.expDate || '－') + '</small></button>').join('') + '</div>'
+    : '<div class="ld-hint">下面「原料批號 / 日期」填了原料製造日期、有效日期，就可以一鍵帶入；也可以直接打。</div>';
+  const big = (tab === 'done' && item.labelMfgDate && item.labelExpDate)
+    ? '<div class="ld-print">標籤請印 ➜ 製造 <b>' + fmtD(item.labelMfgDate) + '</b>　有效 <b>' + fmtD(item.labelExpDate) + '</b></div>' : '';
+  return '<div class="ld-box' + ((item.labelMfgDate && item.labelExpDate) ? ' ok' : '') + '">' + head + big +
+    '<div class="ld-grid">' +
+      '<label><span>標籤製造日期（原料）<b style="color:var(--red);">*</b></span><input type="date" class="ld-mfg" ' + ids + ' value="' + escapeHtml(item.labelMfgDate || '') + '"></label>' +
+      '<label><span>標籤有效日期（原料）<b style="color:var(--red);">*</b></span><input type="date" class="ld-exp" ' + ids + ' value="' + escapeHtml(item.labelExpDate || '') + '"></label>' +
+    '</div>' + candHtml +
+    '<div class="ld-internal">廠內製造日期 ' + (item.productMfgDate ? escapeHtml(item.productMfgDate.replace(/-/g,'/')) : '－') + '、有效 ' + (item.productExpDate ? escapeHtml(item.productExpDate.replace(/-/g,'/')) : '－') + ' ➜ <b>只做庫存／追溯，不要印在這個客戶的標籤上</b></div>' +
+  '</div>';
+}
+async function saveLabelDates(oid, iid, patch){
+  const order = orders.find(o=> o.id === oid); const item = order && order.items.find(i=> i.id === iid);
+  if(!item) return;
+  const prev = { m: item.labelMfgDate, e: item.labelExpDate };
+  Object.assign(item, patch);
+  const ok = await saveOrders();
+  if(ok === false){ item.labelMfgDate = prev.m; item.labelExpDate = prev.e; }
+  else showToast('已儲存標籤日期');
+  renderList();
+}
+document.addEventListener('change', (e)=>{
+  const el = e.target; if(!el || !el.classList) return;
+  if(el.classList.contains('ld-mfg')) saveLabelDates(el.dataset.ldOid, el.dataset.ldIid, { labelMfgDate: el.value || '' });
+  else if(el.classList.contains('ld-exp')) saveLabelDates(el.dataset.ldOid, el.dataset.ldIid, { labelExpDate: el.value || '' });
+});
+document.addEventListener('click', (e)=>{
+  const b = e.target && e.target.closest && e.target.closest('.ld-use'); if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  saveLabelDates(b.dataset.ldOid, b.dataset.ldIid, { labelMfgDate: b.dataset.ldM || '', labelExpDate: b.dataset.ldE || '' });
+}, true);
 function loadIdNames(){
   onSnapshot(idNamesDocRef, (snap)=>{
     idNames = (snap.exists() && snap.data().map) ? snap.data().map : {};
@@ -6910,6 +7007,7 @@ function orderSummaryHtml(order){
           const miss = '<i class="os-miss">未填</i>';
           const d = (v)=> v ? '<b>' + escapeHtml(String(v).replace(/-/g,'/')) + '</b>' : miss;
           return '<span class="os-batch">' + bi('批號') + ' ' + (it.productBatchNo ? '<b>' + escapeHtml(it.productBatchNo) + '</b>' : miss) + '　' + bi('製造') + ' ' + d(it.productMfgDate) + '　' + bi('有效') + ' ' + d(it.productExpDate) +
+            (itemUsesMaterialDate(order, it) ? '<br><span class="os-ld">🏷 標籤印原料日期：製造 ' + d(it.labelMfgDate) + '　有效 ' + d(it.labelExpDate) + '</span>' : '') +
             ((currentTab === 'done' && it.needsIrradiation) ? '　<span style="color:' + (it.irradiationLabelConfirm ? 'var(--green)' : 'var(--amber)') + '; font-weight:800;">☢️ 照射標籤' + (it.irradiationLabelConfirm ? '已確認' : '未確認') + '</span>' : '') +
             ((currentTab === 'boxing' && it.status === 'boxing') ? (function(){
               const c = effectiveChecklist(it); const n = ['c1','c2','c3','c4'].filter(k=>c[k]).length;
@@ -7256,6 +7354,7 @@ function renderListInner(){
         if(todayRisk) tags.push('<span class="badge todayrisk" data-jump-today="1" data-oid="'+order.id+'" data-iid="'+item.id+'">⏰ 今日3點未出貨</span>');
         if(tab === 'coa') tags.push('<span class="badge stage st-' + item.status + '">' + STATUS_LABEL[item.status] + '</span>');
         if(item.needsIrradiation) tags.push('<span class="badge irradiation-badge">☢️ 照射滅菌</span>');
+        if(itemUsesMaterialDate(order, item) && !['qc','shipped','cancelled'].includes(item.status)) tags.push('<span class="badge ld-badge">🏷 標籤印原料日期</span>');
         if(needsCoa(item) && (tab === 'pending' || tab === 'shipped' || tab === 'coa')) tags.push('<span class="badge coa-badge">📄 需COA' + (item.coa === '需要(Email)' ? '(Email)' : '(隨貨)') + '</span>');
         if(item.shipMethod && (tab === 'boxing' || tab === 'shipped')) tags.push('<span class="badge ship-' + item.shipMethod + '">' + shipMethodFullLabel(item) + '</span>');
         const zonesTxt = ((tab === 'labeling' || tab === 'refill') && !currentZoneFilter && item.productionZones && item.productionZones.length) ? '　' + escapeHtml(item.productionZones.join('、')) + idZones(item.productionZones) : '';
@@ -7288,6 +7387,7 @@ function renderListInner(){
           vendorDirectHtml(order, item) +
           ((currentTab === 'boxing' && item.status === 'boxing') ? '' : boxCodeTagHtml(item)) +
           irrConfirmHtml +
+          labelDateBoxHtml(order, item) +
           (item.vendorDirect ? coaMaterialBatchHtml(order, item) + labelEditHtml : labelEditHtml) +
           coaQtyInfoHtml(item) +
           coaValuesHtml(order, item) +
@@ -7306,6 +7406,7 @@ function renderListInner(){
         '<div class="item-meta">' + metaBits.join('') + '</div>' +
         vendorDirectHtml(order, item) +
         ((currentTab === 'boxing' && item.status === 'boxing') ? '' : boxCodeTagHtml(item)) +
+        labelDateBoxHtml(order, item) +
         doneEditHtml +
         (item.vendorDirect ? coaMaterialBatchHtml(order, item) + labelEditHtml : labelEditHtml) +
         stockInfoHtml +
@@ -7587,6 +7688,14 @@ function renderListInner(){
           showToast('請先填寫「' + missTxt + '」才能進入標籤印製');
           pendingAdvanceItemId = item.id; openSheet(order, item);
         }
+        return;
+      }
+      if((item.status === 'labeling' || item.status === 'done') && labelDateMissing(order, item)){
+        showToast('「' + (order.customer || '') + '」的標籤要印原料日期：請先填「標籤製造日期」和「標籤有效日期」');
+        labelingExpanded.add(item.id); renderList();
+        const row = document.querySelector('#orderList [data-act="forward"][data-iid="' + item.id + '"]');
+        const box = row && row.closest('.item-row') && row.closest('.item-row').querySelector('.ld-box');
+        if(box){ box.scrollIntoView({ block:'center', behavior:'smooth' }); box.classList.remove('si-flash'); void box.offsetWidth; box.classList.add('si-flash'); }
         return;
       }
       if(item.status === 'done' && item.needsIrradiation && !item.irradiationLabelConfirm){
@@ -10460,7 +10569,8 @@ function renderCustomerList(){
   let list = Array.from(info.values()).filter(h=> !q || h.name.toLowerCase().includes(q));
   list.sort((a, b)=> mode === 'recent' ? b.last - a.last : mode === 'count' ? (b.count - a.count || a.name.localeCompare(b.name, 'zh-Hant')) : a.name.localeCompare(b.name, 'zh-Hant'));
   const groups = new Map(); info.forEach(h=>{ const k = customerKey(h.name); groups.set(k, (groups.get(k) || 0) + 1); });
-  document.getElementById('custListCount').textContent = '共 ' + info.size + ' 位客戶' + (q ? '，符合「' + q + '」的 ' + list.length + ' 位' : '');
+  const ldN = Object.keys(customerRules).filter(k=> customerRules[k] && customerRules[k].labelMaterialDate).length;
+  document.getElementById('custListCount').textContent = '共 ' + info.size + ' 位客戶' + (q ? '，符合「' + q + '」的 ' + list.length + ' 位' : '') + (ldN ? '・🏷 標籤印原料日期 ' + ldN + ' 位' : '');
   const fmt = (t)=>{ if(!t || t === Infinity) return '－'; const d = new Date(t); return d.getFullYear() + '/' + (d.getMonth()+1) + '/' + d.getDate(); };
   body.innerHTML = list.length ? list.map(h=>{
     const dup = groups.get(customerKey(h.name)) > 1;
@@ -10468,9 +10578,15 @@ function renderCustomerList(){
     return '<div class="cl-row' + (dup ? ' dup' : '') + '">' +
       '<div class="cl-main"><div class="cl-name">' + escapeHtml(h.name) + (dup ? ' <span class="cl-dup">⚠ 有相似寫法</span>' : '') + (h.active ? ' <span class="cl-active">進行中 ' + h.active + ' 項</span>' : '') + '</div>' +
         '<div class="cl-sub">' + h.count + ' 張訂單・最近 ' + fmt(h.last) + '・第一次 ' + fmt(h.first) + (top ? '<br>常訂：' + top : '') + '</div></div>' +
-      '<button type="button" class="cl-rename" data-cl-name="' + escapeHtml(h.name) + '">✏️ 改名</button>' +
+      '<div class="cl-btns"><button type="button" class="cl-ld' + (custUsesMaterialDate(h.name) ? ' on' : '') + '" data-cl-ld="' + escapeHtml(h.name) + '">🏷 標籤印原料日期：<b>' + (custUsesMaterialDate(h.name) ? '開' : '關') + '</b></button>' +
+      '<button type="button" class="cl-rename" data-cl-name="' + escapeHtml(h.name) + '">✏️ 改名</button></div>' +
     '</div>';
   }).join('') : '<div class="ship-list-empty">沒有符合的客戶</div>';
+  body.querySelectorAll('[data-cl-ld]').forEach(b=> b.onclick = async ()=>{
+    const n = b.dataset.clLd; const on = !custUsesMaterialDate(n);
+    if(!(await showConfirm(on ? '以後「' + n + '」的品項，在排程生產會多兩格「標籤製造日期／標籤有效日期」（印原料進口日期），沒填不能進入標籤印製。\n廠內製造日期照樣要填（庫存、追溯用）。' : '「' + n + '」的標籤改回印廠內製造日期。已經填過的標籤日期會保留顯示。', on ? '開啟「標籤印原料日期」？' : '關閉「標籤印原料日期」？'))) return;
+    if(await setCustomerRule(n, { labelMaterialDate: on })){ showToast(on ? '已開啟：' + n + ' 標籤印原料日期' : '已關閉'); renderCustomerList(); render(); }
+  });
   body.querySelectorAll('[data-cl-name]').forEach(b=> b.onclick = async ()=>{
     const old = b.dataset.clName;
     const nv = prompt('把「' + old + '」改成：\n（改成已經有的客戶名稱＝合併）', old);
@@ -16102,6 +16218,7 @@ onAuthStateChanged(auth, async (user)=>{
     loadPermissions();
     loadClimateData();
     loadIdNames();
+    loadCustomerRules();
     loadArchives();
     loadInvTxArchives();
     startVersionTracking();
