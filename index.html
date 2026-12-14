@@ -900,6 +900,11 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   .ld-use{padding:6px 10px; border-radius:8px; border:1.5px solid var(--teal); background:rgba(43,182,163,0.10); color:var(--ink); font-weight:700; cursor:pointer; display:flex; flex-direction:column; align-items:flex-start; font-size:14px;}
   .ld-use small{font-weight:400; color:var(--ink-dim); font-size:12px;}
   .ld-hint{margin-top:6px; font-size:13px; color:var(--ink-dim);}
+  .ld-need{font-size:15px; font-weight:700; color:var(--amber); line-height:1.6;}
+  .ld-repick{margin-left:6px; padding:2px 8px; border-radius:6px; border:1px solid var(--line); background:var(--panel-raised); color:var(--ink-dim); cursor:pointer; font-size:12.5px;}
+  .cb-ld-note{margin:4px 0 6px; padding:6px 9px; border-radius:8px; background:rgba(240,173,40,0.14); color:var(--amber); font-weight:700; font-size:14px;}
+  .ld-wrong{margin-top:8px; padding:8px 10px; border-radius:8px; border:2px solid var(--red); background:rgba(229,84,77,0.14); color:var(--red); font-size:15px; font-weight:700; line-height:1.55;}
+  .ld-wrong b{color:var(--ink);}
   .ld-internal{margin-top:8px; font-size:13px; color:var(--ink-dim); line-height:1.5;}
   .badge.ld-badge{background:rgba(240,173,40,0.18); color:var(--amber); border:1px solid var(--amber);}
   .os-ld{color:var(--amber); font-weight:700;}
@@ -3084,7 +3089,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.14-1';
+const APP_VERSION = '2026.12.14-3';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -4342,7 +4347,22 @@ async function setCustomerRule(name, patch){
 }
 // 這個品項要不要用原料日期印標籤（客戶有設定、或品項上已經填過標籤日期）
 function itemUsesMaterialDate(order, item){ return !item.vendorDirect && (custUsesMaterialDate(order && order.customer) || !!(item.labelMfgDate || item.labelExpDate)); }
-function labelDateMissing(order, item){ return custUsesMaterialDate(order && order.customer) && !item.vendorDirect && (!item.labelMfgDate || !item.labelExpDate); }
+// 標籤日期＝原料日期（自動，不用另外打）：只有一組原料日期就直接用；好幾組不一樣的要選一組
+function labelDateFor(order, item){
+  const cands = materialDateCandidates(item);
+  if(cands.length === 1) return { mfg: cands[0].mfgDate, exp: cands[0].expDate, src: cands[0], cands };
+  if(cands.length > 1){
+    const c = cands.find(x=> (x.mfgDate + '|' + x.expDate) === item.labelPick);
+    return c ? { mfg: c.mfgDate, exp: c.expDate, src: c, cands } : { need: 'pick', cands };
+  }
+  if(item.labelMfgDate || item.labelExpDate) return { mfg: item.labelMfgDate || '', exp: item.labelExpDate || '', cands };
+  return { need: 'none', cands };
+}
+function labelDateMissing(order, item){
+  if(!custUsesMaterialDate(order && order.customer) || item.vendorDirect) return false;
+  const d = labelDateFor(order, item);
+  return !!d.need || !d.mfg || !d.exp;
+}
 // 可以帶入的原料日期：手動填的原料批號優先，沒有就用系統依配方扣的原料批號（不含包材）
 function materialDateCandidates(item){
   const manual = (item.manualMaterialBatches || []).filter(b=> b.mfgDate || b.expDate);
@@ -4352,29 +4372,36 @@ function materialDateCandidates(item){
   src.forEach(c=>{ const k = c.mfgDate + '|' + c.expDate; if(seen.has(k)) return; seen.add(k); out.push(c); });
   return out;
 }
+// 廠內製造日期是不是被打成原料（進口）日期了
+function internalDateLooksLikeMaterial(order, item){
+  if(!itemUsesMaterialDate(order, item) || !item.productMfgDate) return false;
+  const d = labelDateFor(order, item);
+  return materialDateCandidates(item).some(c=> c.mfgDate && c.mfgDate === item.productMfgDate) || (d.mfg && d.mfg === item.productMfgDate);
+}
 function labelDateBoxHtml(order, item){
   if(!itemUsesMaterialDate(order, item)) return '';
   const tab = currentTab;
   const fmtD = (d)=> d ? escapeHtml(String(d).replace(/-/g, '/')) : '<b style="color:var(--red);">未填</b>';
   const ids = 'data-ld-oid="' + order.id + '" data-ld-iid="' + item.id + '"';
+  const d = labelDateFor(order, item);
   const editable = ['labeling','done','refill'].includes(item.status) && tab === item.status;
-  const head = '<div class="ld-title">🏷 這個客戶的標籤要印「<u>原料進口</u>」的製造日期／有效日期</div>';
   if(!editable){
     if(!['done','refill','boxing','shipped','coa'].includes(tab)) return '';
-    return '<div class="ld-box ld-ro">🏷 標籤日期（原料）：製造 <b>' + fmtD(item.labelMfgDate) + '</b>　有效 <b>' + fmtD(item.labelExpDate) + '</b></div>';
+    return '<div class="ld-box ld-ro">🏷 標籤印原料日期：製造 <b>' + fmtD(d.mfg) + '</b>　有效 <b>' + fmtD(d.exp) + '</b></div>';
   }
-  const cands = materialDateCandidates(item);
-  const candHtml = cands.length
-    ? '<div class="ld-cands"><span>從原料批號帶入：</span>' + cands.map((c, i)=> '<button type="button" class="ld-use" ' + ids + ' data-ld-m="' + escapeHtml(c.mfgDate) + '" data-ld-e="' + escapeHtml(c.expDate) + '">' + escapeHtml((c.name ? c.name + ' ' : '') + (c.batchNo || '')) + '<small>製 ' + escapeHtml(c.mfgDate || '－') + '／效 ' + escapeHtml(c.expDate || '－') + '</small></button>').join('') + '</div>'
-    : '<div class="ld-hint">下面「原料批號 / 日期」填了原料製造日期、有效日期，就可以一鍵帶入；也可以直接打。</div>';
-  const big = (tab === 'done' && item.labelMfgDate && item.labelExpDate)
-    ? '<div class="ld-print">標籤請印 ➜ 製造 <b>' + fmtD(item.labelMfgDate) + '</b>　有效 <b>' + fmtD(item.labelExpDate) + '</b></div>' : '';
-  return '<div class="ld-box' + ((item.labelMfgDate && item.labelExpDate) ? ' ok' : '') + '">' + head + big +
-    '<div class="ld-grid">' +
-      '<label><span>標籤製造日期（原料）<b style="color:var(--red);">*</b></span><input type="date" class="ld-mfg" ' + ids + ' value="' + escapeHtml(item.labelMfgDate || '') + '"></label>' +
-      '<label><span>標籤有效日期（原料）<b style="color:var(--red);">*</b></span><input type="date" class="ld-exp" ' + ids + ' value="' + escapeHtml(item.labelExpDate || '') + '"></label>' +
-    '</div>' + candHtml +
-    '<div class="ld-internal">廠內製造日期 ' + (item.productMfgDate ? escapeHtml(item.productMfgDate.replace(/-/g,'/')) : '－') + '、有效 ' + (item.productExpDate ? escapeHtml(item.productExpDate.replace(/-/g,'/')) : '－') + ' ➜ <b>只做庫存／追溯，不要印在這個客戶的標籤上</b></div>' +
+  let body;
+  if(d.need === 'none'){
+    body = '<div class="ld-need">⬇ 請在下面「<b>原料批號 / 日期</b>」填原料的製造日期、有效日期，標籤日期就會自動出現。</div>';
+  }else if(d.need === 'pick'){
+    body = '<div class="ld-need">這個品項用了好幾批原料，日期不一樣，請選標籤要印哪一批：</div><div class="ld-cands">' +
+      d.cands.map(c=> '<button type="button" class="ld-use" ' + ids + ' data-ld-m="' + escapeHtml(c.mfgDate) + '" data-ld-e="' + escapeHtml(c.expDate) + '">' + escapeHtml((c.name ? c.name + ' ' : '') + (c.batchNo || '')) + '<small>製 ' + escapeHtml(c.mfgDate || '－') + '／效 ' + escapeHtml(c.expDate || '－') + '</small></button>').join('') + '</div>';
+  }else{
+    body = '<div class="ld-print">標籤請印 ➜ 製造 <b>' + fmtD(d.mfg) + '</b>　有效 <b>' + fmtD(d.exp) + '</b></div>' +
+      '<div class="ld-hint">＝原料' + (d.src ? ' ' + escapeHtml((d.src.name ? d.src.name + ' ' : '') + (d.src.batchNo || '')) : '') + ' 的日期，自動帶入，不用另外打。' +
+      (d.cands.length > 1 ? ' <button type="button" class="ld-repick" ' + ids + '>換一批</button>' : '') + '</div>';
+  }
+  return '<div class="ld-box' + (d.need ? '' : ' ok') + '"><div class="ld-title">🏷 這個客戶的標籤印「原料」日期</div>' + body +
+    (internalDateLooksLikeMaterial(order, item) ? '<div class="ld-wrong">⚠ 上面的「廠內製造日期」' + escapeHtml(item.productMfgDate.replace(/-/g,'/')) + ' 跟原料日期一樣，好像打錯了！<br>廠內製造日期要填<b>我們烘烤、過篩的日期</b>。</div>' : '') +
   '</div>';
 }
 async function saveLabelDates(oid, iid, patch){
@@ -4395,7 +4422,12 @@ document.addEventListener('change', (e)=>{
 document.addEventListener('click', (e)=>{
   const b = e.target && e.target.closest && e.target.closest('.ld-use'); if(!b) return;
   e.preventDefault(); e.stopPropagation();
-  saveLabelDates(b.dataset.ldOid, b.dataset.ldIid, { labelMfgDate: b.dataset.ldM || '', labelExpDate: b.dataset.ldE || '' });
+  saveLabelDates(b.dataset.ldOid, b.dataset.ldIid, { labelPick: (b.dataset.ldM || '') + '|' + (b.dataset.ldE || ''), labelMfgDate: b.dataset.ldM || '', labelExpDate: b.dataset.ldE || '' });
+}, true);
+document.addEventListener('click', (e)=>{
+  const b = e.target && e.target.closest && e.target.closest('.ld-repick'); if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  saveLabelDates(b.dataset.ldOid, b.dataset.ldIid, { labelPick: '' });
 }, true);
 function loadIdNames(){
   onSnapshot(idNamesDocRef, (snap)=>{
@@ -5347,6 +5379,10 @@ function wireCoaBatchInline(root){
       const ok = await saveOrders();
       const st = panel.querySelector('.cb-saved'); if(st && ok !== false){ st.textContent = '✓ 已儲存'; setTimeout(()=>{ st.textContent = ''; }, 2000); }
       if(rerender) renderList();
+      else { // 原料日期改了 → 「標籤印原料日期」框跟著更新
+        const { o: ordL } = find(); const rowEl = panel.closest('.item-row'); const box = rowEl && rowEl.querySelector('.ld-box');
+        if(box && ordL){ const t = document.createElement('div'); t.innerHTML = labelDateBoxHtml(ordL, it); if(t.firstElementChild) box.replaceWith(t.firstElementChild); }
+      }
     };
     panel.querySelectorAll('.cbBatch, .cbMfg, .cbExp').forEach(inp=> inp.addEventListener('change', ()=> save(false)));
     panel.querySelectorAll('.cb-del').forEach(btn=> btn.onclick = async ()=>{
@@ -5688,6 +5724,7 @@ function coaMaterialBatchHtml(order, item){
     (item.vendorDirect ? '<div class="cb-title">🏭 廠商批號 / 日期' + (coa ? '（需要COA）' : '') + '</div><div class="cb-note">都可以不填：產品批號預設是出貨日（' + escapeHtml(vdDefaultBatch(item)) + '）。有填廠商批號，就改用廠商批號。</div>'
       : coa ? '<div class="cb-title">📄 需要COA' + (item.coa === '需要(Email)' ? '（Email）　請填寫原料批號' : '（隨貨附）　請(燕束)填寫原料批號') + '</div>'
          : '<div class="cb-title">🧾 原料批號 / 日期</div>') +
+    ((!item.vendorDirect && custUsesMaterialDate(order.customer)) ? '<div class="cb-ld-note">🏷 這個客戶的標籤印這裡的「原料製造日期／原料有效日期」，請照原料包裝上的日期填。</div>' : '') +
     ((!manual.length && ok) ? '<div class="cb-note">系統依配方自動帶入：' + uniq.map(t=> escapeHtml(t)).join('、') + '。實際用的不一樣，請直接填在下面。</div>' : '') +
     ((!ok && coa) ? '<div class="cb-empty">⚠ 還沒有填寫原料批號</div>' : '') +
     rows.map(rowHtml).join('') +
@@ -7007,7 +7044,7 @@ function orderSummaryHtml(order){
           const miss = '<i class="os-miss">未填</i>';
           const d = (v)=> v ? '<b>' + escapeHtml(String(v).replace(/-/g,'/')) + '</b>' : miss;
           return '<span class="os-batch">' + bi('批號') + ' ' + (it.productBatchNo ? '<b>' + escapeHtml(it.productBatchNo) + '</b>' : miss) + '　' + bi('製造') + ' ' + d(it.productMfgDate) + '　' + bi('有效') + ' ' + d(it.productExpDate) +
-            (itemUsesMaterialDate(order, it) ? '<br><span class="os-ld">🏷 標籤印原料日期：製造 ' + d(it.labelMfgDate) + '　有效 ' + d(it.labelExpDate) + '</span>' : '') +
+            (itemUsesMaterialDate(order, it) ? (function(){ const ld = labelDateFor(order, it); return '<br><span class="os-ld">🏷 標籤印原料日期：製造 ' + d(ld.mfg) + '　有效 ' + d(ld.exp) + '</span>'; })() : '') +
             ((currentTab === 'done' && it.needsIrradiation) ? '　<span style="color:' + (it.irradiationLabelConfirm ? 'var(--green)' : 'var(--amber)') + '; font-weight:800;">☢️ 照射標籤' + (it.irradiationLabelConfirm ? '已確認' : '未確認') + '</span>' : '') +
             ((currentTab === 'boxing' && it.status === 'boxing') ? (function(){
               const c = effectiveChecklist(it); const n = ['c1','c2','c3','c4'].filter(k=>c[k]).length;
@@ -7319,14 +7356,15 @@ function renderListInner(){
       }
 
       const lbIds = 'data-lb-oid="' + order.id + '" data-lb-iid="' + item.id + '"';
+      const ldRule = itemUsesMaterialDate(order, item);
       const labelEditHtml = (currentTab === 'labeling' && item.status === 'labeling') ?
         '<div class="ship-inline label-inline"><div class="si-label" style="font-size:15px; color:var(--teal);">' + (item.vendorDirect ? '產品批號 / 日期（印在標籤上）' : '批號 / 日期') + '</div>' +
         '<div class="simple-batch editable lb-grid">' +
-          '<div><span>' + (item.vendorDirect ? '產品製造日期（可不填）' : '產品製造日期(調配、研磨日期) <b style="color:var(--red);">*</b>') + '</span><input type="date" class="lb-mfg" ' + lbIds + ' value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
+          '<div><span>' + (item.vendorDirect ? '產品製造日期（可不填）' : ldRule ? '🏭 廠內製造日期（烘烤過篩日・不印在標籤） <b style="color:var(--red);">*</b>' : '產品製造日期(調配、研磨日期) <b style="color:var(--red);">*</b>') + '</span><input type="date" class="lb-mfg" ' + lbIds + ' value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
           ((item.vendorDirect && !item.productBatchNo && item.due)
             ? '<div><span>製造批號 <b style="color:var(--teal); font-weight:700;">（預設＝出貨日）</b></span><input type="text" class="lb-batch" ' + lbIds + ' value="' + escapeHtml(vdDefaultBatch(item)) + '" autocomplete="off"></div>'
             : '<div><span>製造批號 <b style="color:var(--red);">*</b></span><div class="bp-wrap"><input type="text" class="lb-batch" ' + lbIds + ' value="' + escapeHtml(item.productBatchNo || '') + '" placeholder="選或打" autocomplete="off">' + batchPickHtml('lb', lbIds) + '</div></div>') +
-          '<div><span>產品有效日期' + (item.vendorDirect ? '（可不填）' : '') + (shelfLifeText(item) ? ' <b style="color:var(--teal); font-weight:700;">（自動＋' + shelfLifeText(item) + '）</b>' : '') + '</span><input type="date" class="lb-exp" ' + lbIds + ' value="' + escapeHtml(item.productExpDate || '') + '">' + expQuickBtns('lb', order.id, item.id) + '</div>' +
+          '<div><span>' + (ldRule ? '🏭 廠內有效日期（不印在標籤）' : '產品有效日期') + (item.vendorDirect ? '（可不填）' : '') + (shelfLifeText(item) ? ' <b style="color:var(--teal); font-weight:700;">（自動＋' + shelfLifeText(item) + '）</b>' : '') + '</span><input type="date" class="lb-exp" ' + lbIds + ' value="' + escapeHtml(item.productExpDate || '') + '">' + expQuickBtns('lb', order.id, item.id) + '</div>' +
           (item.vendorDirect ? '' : '<div><span>包材批號</span><input type="text" class="lb-tray" ' + lbIds + ' value="' + escapeHtml(item.trayBatchNo || '') + '" placeholder="包材批號" autocomplete="off"></div>') +
         '</div>' +
         ((item.productMfgDate || item.productExpDate || item.productBatchNo) ? '<button type="button" class="lb-clear" ' + lbIds + '>🗑 清除製造日期、有效日期、製造批號（打錯時用）</button>' : '') +
@@ -7335,8 +7373,8 @@ function renderListInner(){
       // 裝箱確認：平常不能改；但如果批號或製造日期是空的（舊資料），也打開讓他補，不然會卡住
       const doneEditHtml = ((currentTab === 'done' && item.status === 'done') || (currentTab === 'refill' && item.status === 'refill') || (currentTab === 'boxing' && item.status === 'boxing' && missingBatchInfo(item))) ? '<div class="simple-batch editable">' +
                 '<div><span>批號 ✎</span><div class="bp-wrap"><input type="text" class="db-batch" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productBatchNo || '') + '" placeholder="選或打" autocomplete="off">' + batchPickHtml('db', 'data-db-oid="' + order.id + '" data-db-iid="' + item.id + '"') + '</div></div>' +
-                '<div><span>製造日期 ✎</span><input type="date" class="db-mfg" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
-                '<div><span>有效日期 ✎</span><input type="date" class="db-exp" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productExpDate || '') + '">' + expQuickBtns('db', order.id, item.id) + '</div>' +
+                '<div><span>' + (ldRule ? '🏭 廠內製造日期 ✎（不印在標籤）' : '製造日期 ✎') + '</span><input type="date" class="db-mfg" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
+                '<div><span>' + (ldRule ? '🏭 廠內有效日期 ✎（不印在標籤）' : '有效日期 ✎') + '</span><input type="date" class="db-exp" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productExpDate || '') + '">' + expQuickBtns('db', order.id, item.id) + '</div>' +
               '</div>' + ((item.productMfgDate || item.productExpDate || item.productBatchNo) ? '<button type="button" class="db-clear" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '">🗑 清除批號、製造日期、有效日期（打錯時用）</button>' : '') : '';
       const irrConfirmHtml = (item.status === 'done' && item.needsIrradiation) ? (function(){
           const ok = !!item.irradiationLabelConfirm;
@@ -7690,8 +7728,15 @@ function renderListInner(){
         }
         return;
       }
+      if(['labeling','done','refill'].includes(item.status) && internalDateLooksLikeMaterial(order, item)){
+        const go = await showConfirm('廠內製造日期 ' + item.productMfgDate.replace(/-/g,'/') + ' 跟原料日期一樣。\n廠內製造日期應該是我們自己烘烤、過篩的日期；原料進口日期填在「原料批號 / 日期」就好。\n\n確定沒打錯要繼續嗎？', '⚠ 製造日期是不是打成原料日期了？');
+        if(!go){ labelingExpanded.add(item.id); renderList(); return; }
+      }
+      if(['labeling','done','refill'].includes(item.status) && custUsesMaterialDate(order.customer) && !item.vendorDirect && !labelDateMissing(order, item)){
+        const ld = labelDateFor(order, item); item.labelMfgDate = ld.mfg; item.labelExpDate = ld.exp; // 記下標籤印的日期
+      }
       if((item.status === 'labeling' || item.status === 'done') && labelDateMissing(order, item)){
-        showToast('「' + (order.customer || '') + '」的標籤要印原料日期：請先填「標籤製造日期」和「標籤有效日期」');
+        showToast(labelDateFor(order, item).need === 'pick' ? '請先選標籤要印哪一批原料的日期' : '「' + (order.customer || '') + '」的標籤要印原料日期：請先在「原料批號 / 日期」填原料製造日期、有效日期');
         labelingExpanded.add(item.id); renderList();
         const row = document.querySelector('#orderList [data-act="forward"][data-iid="' + item.id + '"]');
         const box = row && row.closest('.item-row') && row.closest('.item-row').querySelector('.ld-box');
