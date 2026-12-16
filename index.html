@@ -3089,7 +3089,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.14-3';
+const APP_VERSION = '2026.12.15-1';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -3738,7 +3738,7 @@ let pendingNewFgId = null; // 追蹤透過卡片快速編輯新建、但尚未�
 let semiGoods = []; // [{id, name, unit, batches:[{batchNo, mfgDate, expDate, stock}]}] 跟原料一樣改用批次結構
 let inventoryTransactions = []; // [{id, kind:'finishedGood'|'semiGood', itemId, itemName, type:'in'|'out', batchNo, qty, reason, relatedOrderId, relatedOrderNo, relatedCustomer, createdAt}]
 // ---- 📦 進出庫紀錄封存：進銷存資料每次都要整份上傳／下載，舊的進出庫紀錄（60 天前）移到封存文件 ----
-const INVTX_KEEP_DAYS = 60;
+const INVTX_KEEP_DAYS = 30; // 進銷存文件裡只留最近 30 天的出入庫紀錄，更早的搬到封存文件（畫面上照樣查得到）
 let invTxArchived = [];
 const invTxArchiveData = new Map();
 const invTxSubscribed = new Set();
@@ -4005,7 +4005,13 @@ function renderArchiveInfo(){
   const el = document.getElementById('archiveInfo'); if(!el) return;
   const kb = lastOrdersBytes ? Math.round(lastOrdersBytes / 1024) : 0;
   el.innerHTML = '目前訂單資料量：<b>' + kb + ' KB</b> / 上限約 1024 KB' + (kb > 750 ? ' <b style="color:var(--red);">（快滿了）</b>' : '') +
-    '<br>已封存的舊訂單：<b>' + archivedOrders.length + '</b> 張（出貨 ' + ARCHIVE_AFTER_DAYS + ' 天後自動封存；統計報表、訂單查詢、備份都查得到）';
+    '<br>已封存的舊訂單：<b>' + archivedOrders.length + '</b> 張（出貨 ' + ARCHIVE_AFTER_DAYS + ' 天後自動封存；統計報表、訂單查詢、備份都查得到）' +
+    (function(){ try{
+      const parts = bomSizeParts(); const tot = parts.reduce((a,p)=> a + p.kb, 0);
+      return '<br><br>進銷存資料量：<b>' + tot + ' KB</b> / 上限約 1024 KB' + (tot > 750 ? ' <b style="color:var(--red);">（快滿了）</b>' : '') +
+        '<br><span style="font-size:13px;">' + parts.filter(p=> p.kb > 0).map(p=> escapeHtml(p.name) + ' ' + p.kb + ' KB').join('・') + '</span>' +
+        '<br><span style="font-size:13px;">出入庫紀錄只留最近 ' + INVTX_KEEP_DAYS + ' 天在主資料，更早的自動封存；完成的盤點明細也會自動封存（都查得到、匯出得到）。</span>';
+    }catch(e){ return ''; } })();
 }
 
 function allActiveItems(){
@@ -11995,14 +12001,45 @@ async function saveBomData(silent){
   try{ _ok = await saveBomDataInner(silent); return _ok; }
   finally{ syncEnd(_ok !== false); }
 }
+// 進銷存文件各部分的大小（KB）
+function bomSizeParts(){
+  const parts = { '原料':materials, '食品添加物':additives, '包材':packagings, '成品配方':boms, '原料進貨紀錄':receipts, '成品庫存':finishedGoods, '半成品':semiGoods, '半成品配方':semiBoms, '出入庫紀錄（近期）':inventoryTransactions, '盤點紀錄':stocktakes };
+  return Object.keys(parts).map(k=> ({ name:k, kb: Math.round(new Blob([JSON.stringify(parts[k] || [])]).size / 1024) })).sort((a,b)=> b.kb - a.kb);
+}
+// 完成的盤點：把整份盤點明細搬到自己的封存文件，進銷存文件只留摘要（盤點紀錄、匯出報表照常可用）
+let stArchiving = false;
+async function archiveDoneStocktakes(){
+  if(stArchiving) return 0;
+  const todo = stocktakes.filter(st=> st.status === 'done' && !st.archived);
+  if(!todo.length) return 0;
+  stArchiving = true; let n = 0;
+  try{
+    for(const st of todo){
+      const full = Object.assign({}, st); delete full.snapshot;
+      if(JSON.stringify(full).length > ARCHIVE_DOC_LIMIT) delete full.entries;
+      try{
+        await setDoc(doc(db, dataPrefix, 'stocktakeArchive_' + st.id), { st: full });
+        const stub = { id: st.id, name: st.name, status: 'done', archived: true, startedAt: st.startedAt, startedBy: st.startedBy || '', finishedAt: st.finishedAt, finishedBy: st.finishedBy || '',
+          resultsCount: (st.results || []).length, diffCount: (st.results || []).filter(r=> r.diff !== 0).length, uncounted: st.uncounted || 0 };
+        const i = stocktakes.indexOf(st); if(i >= 0) stocktakes[i] = stub;
+        n++;
+      }catch(e){ console.error('stocktake archive failed', st.id, e); }
+    }
+  }finally{ stArchiving = false; }
+  return n;
+}
 async function saveBomDataInner(silent){
   // 進銷存資料太大：先把舊的進出庫紀錄封存
-  try{ if(new Blob([JSON.stringify(inventoryTransactions)]).size > 250 * 1024) await archiveOldInvTx(INVTX_KEEP_DAYS); }catch(e){ console.error(e); }
-  const payload = { materials, additives, packagings, boms, receipts, finishedGoods, semiGoods, semiBoms, inventoryTransactions, stocktakes };
-  const size = new Blob([JSON.stringify(payload)]).size;
+  try{ if(new Blob([JSON.stringify(inventoryTransactions)]).size > 120 * 1024) await archiveOldInvTx(INVTX_KEEP_DAYS); }catch(e){ console.error(e); }
+  try{ await archiveDoneStocktakes(); }catch(e){ console.error(e); }
+  let payload = { materials, additives, packagings, boms, receipts, finishedGoods, semiGoods, semiBoms, inventoryTransactions, stocktakes };
+  let size = new Blob([JSON.stringify(payload)]).size;
+  if(size > 700 * 1024){ // 還是太大：出入庫紀錄只留最近 7 天在主文件
+    try{ if(await archiveOldInvTx(7) > 0){ payload = { materials, additives, packagings, boms, receipts, finishedGoods, semiGoods, semiBoms, inventoryTransactions, stocktakes }; size = new Blob([JSON.stringify(payload)]).size; } }catch(e){ console.error(e); }
+  }
   if(size > BOM_DOC_WARN_BYTES && !bomSizeWarned){
     bomSizeWarned = true;
-    showAlert('進銷存資料已使用約 ' + Math.round(size/1024) + ' KB，接近雲端單一文件上限（1024 KB）。\n超過上限後會無法儲存。請盡快聯絡系統維護人員整理資料。', '⚠ 資料量接近上限');
+    showAlert('進銷存資料已使用約 ' + Math.round(size/1024) + ' KB，接近雲端單一文件上限（1024 KB）。\n超過上限後會無法儲存。\n\n佔用最多的是：\n' + bomSizeParts().slice(0, 5).map(p=> '・' + p.name + '　' + p.kb + ' KB').join('\n') + '\n\n請把這個畫面拍照給系統維護人員。', '⚠ 資料量接近上限');
   }
   try{
     await setDoc(bomDataDocRef, payload);
@@ -12663,9 +12700,10 @@ function renderStocktakePanel(){
   const done = stocktakes.filter(st=>st.status === 'done').sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0));
   html += '<div class="section-label">盤點紀錄</div>' + (done.length === 0 ? '<div class="ship-list-empty">還沒有完成的盤點</div>' :
     done.map(st=>{
-      const diffs = st.results.filter(r=>r.diff !== 0);
+      const rc = st.archived ? (st.resultsCount || 0) : (st.results || []).length;
+      const dc = st.archived ? (st.diffCount || 0) : (st.results || []).filter(r=>r.diff !== 0).length;
       return '<div class="material-item"><div class="material-item-top"><div class="material-item-name">' + escapeHtml(st.name) + '</div></div>' +
-        '<div class="material-item-meta">完成 ' + new Date(st.finishedAt).toLocaleString('zh-TW') + '　' + escapeHtml(st.finishedBy||'') + '<br>已盤 ' + st.results.length + ' 列，有差異 ' + diffs.length + ' 列' + (st.uncounted ? '，未盤 ' + st.uncounted + ' 列' : '') + '</div>' +
+        '<div class="material-item-meta">完成 ' + new Date(st.finishedAt).toLocaleString('zh-TW') + '　' + escapeHtml(st.finishedBy||'') + '<br>已盤 ' + rc + ' 列，有差異 ' + dc + ' 列' + (st.uncounted ? '，未盤 ' + st.uncounted + ' 列' : '') + '</div>' +
         '<button type="button" class="split-btn" data-st-export="' + st.id + '" style="margin-top:8px;">📊 匯出盤點報表</button></div>';
     }).join(''));
   wrap.innerHTML = html;
@@ -12973,8 +13011,13 @@ async function confirmStocktake(){
   renderStocktakePanel();
   showToast('✅ 盤點完成，已調整 ' + diffs.length + ' 列庫存');
 }
-function exportStocktakeReport(id){
-  const st = stocktakes.find(x=>x.id===id); if(!st) return;
+async function exportStocktakeReport(id){
+  let st = stocktakes.find(x=>x.id===id); if(!st) return;
+  if(st.archived){
+    try{ const ds = await getDoc(doc(db, dataPrefix, 'stocktakeArchive_' + id)); if(ds.exists() && ds.data().st) st = ds.data().st; else { showToast('找不到這次盤點的明細'); return; } }
+    catch(e){ console.error(e); showToast('讀取盤點明細失敗，請檢查網路'); return; }
+  }
+  if(!st.results) st.results = [];
   if(typeof XLSX === 'undefined'){ showToast('Excel 元件載入失敗，請檢查網路後重新整理再試'); return; }
   const label = {}; ST_KINDS.forEach(k=> label[k.kind] = k.label);
   const toRow = (r)=>({ '類別':label[r.kind], '料號':r.code, '品名':r.name, '批號':r.batchNo, '有效日期':r.expDate||'', '單位':r.unit, '帳面數量':r.book, '實盤數量':r.counted, '差異':r.diff, '結果':r.diff>0?'盤盈':(r.diff<0?'盤虧':'相符'), '調整後庫存':r.after, '備註':(r.isNew?'盤點新增批號 ':'') + (r.note||'') });
