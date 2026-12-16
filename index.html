@@ -922,8 +922,21 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   <div class="login-box">
     <div class="brand-mark" style="width:52px;height:52px;font-size:23.2px;margin:0 auto 20px auto;">工單</div>
     <h1 style="margin-bottom:6px;">工廠排程板</h1>
-    <p style="color:var(--ink-dim); font-size:15.1px; margin-bottom:28px;">請使用公司 Google 帳號登入</p>
-    <button id="googleSignInBtn" class="i18n btn-primary" style="width:100%; display:flex; align-items:center; justify-content:center; gap:8px;">使用 Google 帳號登入</button>
+    <p style="color:var(--ink-dim); font-size:15.1px; margin-bottom:20px;">請用自己的帳號登入</p>
+    <form id="pwLoginForm" autocomplete="on" onsubmit="return false;" style="display:flex; flex-direction:column; gap:10px; text-align:left;">
+      <label style="font-size:14px; color:var(--ink-dim);">帳號 Akun
+        <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
+          <input id="pwLoginUser" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="例如 anna" style="flex:1; min-width:0; font-size:17px; padding:11px 12px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);">
+          <span id="pwLoginDomain" style="font-size:12px; color:var(--ink-dim); white-space:nowrap; flex:0 0 auto;">@chia-hui.com.tw</span>
+        </div>
+      </label>
+      <label style="font-size:14px; color:var(--ink-dim);">密碼 Kata sandi
+        <input id="pwLoginPass" type="password" autocomplete="current-password" placeholder="密碼" style="width:100%; margin-top:4px; font-size:17px; padding:11px 12px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink); box-sizing:border-box;">
+      </label>
+      <button id="pwLoginBtn" type="submit" class="btn-primary" style="width:100%; font-size:17px; margin-top:4px;">登入 Masuk</button>
+    </form>
+    <div style="display:flex; align-items:center; gap:10px; margin:18px 0 12px; color:var(--ink-dim); font-size:13px;"><span style="flex:1; height:1px; background:var(--line);"></span>管理員<span style="flex:1; height:1px; background:var(--line);"></span></div>
+    <button id="googleSignInBtn" class="i18n btn-secondary" style="width:100%; display:flex; align-items:center; justify-content:center; gap:8px;">使用 Google 帳號登入</button>
     <p id="loginError" style="color:var(--red); font-size:14.5px; margin-top:16px; display:none;"></p>
   </div>
 </div>
@@ -2776,7 +2789,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, onSnapshot, setDoc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBvFJyLifazvg85e6Z0NQEev-1d9KiZyMg",
@@ -3089,7 +3102,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.15-1';
+const APP_VERSION = '2026.12.16-2';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -3738,7 +3751,7 @@ let pendingNewFgId = null; // 追蹤透過卡片快速編輯新建、但尚未�
 let semiGoods = []; // [{id, name, unit, batches:[{batchNo, mfgDate, expDate, stock}]}] 跟原料一樣改用批次結構
 let inventoryTransactions = []; // [{id, kind:'finishedGood'|'semiGood', itemId, itemName, type:'in'|'out', batchNo, qty, reason, relatedOrderId, relatedOrderNo, relatedCustomer, createdAt}]
 // ---- 📦 進出庫紀錄封存：進銷存資料每次都要整份上傳／下載，舊的進出庫紀錄（60 天前）移到封存文件 ----
-const INVTX_KEEP_DAYS = 30; // 進銷存文件裡只留最近 30 天的出入庫紀錄，更早的搬到封存文件（畫面上照樣查得到）
+const INVTX_KEEP_DAYS = 7; // 進銷存文件裡只留最近 7 天的出入庫紀錄，更早的搬到封存文件（畫面上照樣查得到）
 let invTxArchived = [];
 const invTxArchiveData = new Map();
 const invTxSubscribed = new Set();
@@ -4000,6 +4013,22 @@ async function autoArchiveIfNeeded(){
   lastAutoArchiveDay = today;
   await archiveCompletedOrders(big ? 0 : ARCHIVE_AFTER_DAYS, true);
 }
+async function slimBomNow(){
+  const btn = document.getElementById('btnSlimBom'), msg = document.getElementById('slimBomMsg');
+  const before = bomSizeParts().reduce((a,p)=> a + p.kb, 0);
+  if(btn){ btn.disabled = true; btn.textContent = '整理中…'; }
+  try{
+    const n = await archiveOldInvTx(INVTX_KEEP_DAYS);
+    const m = await archiveDoneStocktakes();
+    if(n < 0){ showAlert('整理失敗，請檢查網路後再試一次。', '整理進銷存資料'); return; }
+    const ok = await saveBomData(true);
+    const after = bomSizeParts().reduce((a,p)=> a + p.kb, 0);
+    renderArchiveInfo();
+    showAlert(ok === false ? '封存了 ' + n + ' 筆出入庫紀錄，但主資料儲存失敗，請稍後再按一次。'
+      : '✅ 整理完成：封存 ' + n + ' 筆出入庫紀錄' + (m ? '、' + m + ' 次盤點明細' : '') + '。\n進銷存資料量 ' + before + ' KB → ' + after + ' KB。\n（舊紀錄都還查得到）', '整理進銷存資料');
+  }finally{ const b2 = document.getElementById('btnSlimBom'); if(b2){ b2.disabled = false; b2.textContent = '🧹 現在整理進銷存資料'; } }
+}
+document.addEventListener('click', (e)=>{ if(e.target && e.target.id === 'btnSlimBom'){ e.preventDefault(); slimBomNow(); } });
 function renderArchiveInfo(){
   setTimeout(()=>{ try{ renderCustomerMerge(); }catch(e){} }, 0);
   const el = document.getElementById('archiveInfo'); if(!el) return;
@@ -4010,7 +4039,8 @@ function renderArchiveInfo(){
       const parts = bomSizeParts(); const tot = parts.reduce((a,p)=> a + p.kb, 0);
       return '<br><br>進銷存資料量：<b>' + tot + ' KB</b> / 上限約 1024 KB' + (tot > 750 ? ' <b style="color:var(--red);">（快滿了）</b>' : '') +
         '<br><span style="font-size:13px;">' + parts.filter(p=> p.kb > 0).map(p=> escapeHtml(p.name) + ' ' + p.kb + ' KB').join('・') + '</span>' +
-        '<br><span style="font-size:13px;">出入庫紀錄只留最近 ' + INVTX_KEEP_DAYS + ' 天在主資料，更早的自動封存；完成的盤點明細也會自動封存（都查得到、匯出得到）。</span>';
+        '<br><span style="font-size:13px;">出入庫紀錄只留最近 ' + INVTX_KEEP_DAYS + ' 天在主資料，更早的自動封存；完成的盤點明細也會自動封存（都查得到、匯出得到）。</span>' +
+        '<br><button type="button" class="btn-secondary" id="btnSlimBom" style="margin-top:8px;">🧹 現在整理進銷存資料</button> <span id="slimBomMsg" style="font-size:13px;"></span>';
     }catch(e){ return ''; } })();
 }
 
@@ -11929,6 +11959,7 @@ function loadBomData(){
     renderSemiGoodList();
     renderSemiBomList();
     renderList();
+    try{ renderArchiveInfo(); }catch(e){}
   }, (err)=>{
     console.error(err);
   });
@@ -12030,12 +12061,12 @@ async function archiveDoneStocktakes(){
 }
 async function saveBomDataInner(silent){
   // 進銷存資料太大：先把舊的進出庫紀錄封存
-  try{ if(new Blob([JSON.stringify(inventoryTransactions)]).size > 120 * 1024) await archiveOldInvTx(INVTX_KEEP_DAYS); }catch(e){ console.error(e); }
+  try{ if(new Blob([JSON.stringify(inventoryTransactions)]).size > 60 * 1024) await archiveOldInvTx(INVTX_KEEP_DAYS); }catch(e){ console.error(e); }
   try{ await archiveDoneStocktakes(); }catch(e){ console.error(e); }
   let payload = { materials, additives, packagings, boms, receipts, finishedGoods, semiGoods, semiBoms, inventoryTransactions, stocktakes };
   let size = new Blob([JSON.stringify(payload)]).size;
-  if(size > 700 * 1024){ // 還是太大：出入庫紀錄只留最近 7 天在主文件
-    try{ if(await archiveOldInvTx(7) > 0){ payload = { materials, additives, packagings, boms, receipts, finishedGoods, semiGoods, semiBoms, inventoryTransactions, stocktakes }; size = new Blob([JSON.stringify(payload)]).size; } }catch(e){ console.error(e); }
+  if(size > 700 * 1024){ // 還是太大：出入庫紀錄只留最近 2 天在主文件
+    try{ if(await archiveOldInvTx(2) > 0){ payload = { materials, additives, packagings, boms, receipts, finishedGoods, semiGoods, semiBoms, inventoryTransactions, stocktakes }; size = new Blob([JSON.stringify(payload)]).size; } }catch(e){ console.error(e); }
   }
   if(size > BOM_DOC_WARN_BYTES && !bomSizeWarned){
     bomSizeWarned = true;
@@ -16135,6 +16166,39 @@ function handleAuthError(e){
 getRedirectResult(auth).catch((e)=>{ console.error(e); handleAuthError(e); });
 
 document.getElementById('signOutBtn').onclick = ()=> signOut(auth);
+
+// ---- 員工帳號＋密碼登入（帳號在 Firebase 後台 Authentication 建立）----
+(function setupPwLogin(){
+  const u = document.getElementById('pwLoginUser'), pw = document.getElementById('pwLoginPass'), btn = document.getElementById('pwLoginBtn'), dom = document.getElementById('pwLoginDomain');
+  if(!u || !btn) return;
+  try{ const last = localStorage.getItem('lastLoginUser'); if(last) u.value = last; }catch(e){}
+  const syncDom = ()=>{ dom.style.display = u.value.includes('@') ? 'none' : ''; };
+  u.addEventListener('input', syncDom); syncDom();
+  async function go(){
+    document.getElementById('loginError').style.display = 'none';
+    let name = u.value.trim().toLowerCase().replace(/\s+/g, '');
+    const pass = pw.value;
+    if(!name || !pass){ showLoginError('請輸入帳號和密碼 / Masukkan akun dan kata sandi'); return; }
+    const email = name.includes('@') ? name : name + '@' + ALLOWED_EMAIL_DOMAIN;
+    if(!isAllowedEmail(email)){ showLoginError('帳號要是 @' + ALLOWED_EMAIL_DOMAIN + ' 結尾'); return; }
+    btn.disabled = true; btn.textContent = '登入中…';
+    try{
+      await signInWithEmailAndPassword(auth, email, pass);
+      try{ localStorage.setItem('lastLoginUser', name); }catch(e){}
+      pw.value = '';
+    }catch(e){
+      console.error(e);
+      const c = e && e.code || '';
+      if(c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-email') showLoginError('帳號或密碼錯誤 / Akun atau kata sandi salah');
+      else if(c === 'auth/too-many-requests') showLoginError('密碼錯太多次，請等幾分鐘再試，或請管理員重設密碼。');
+      else if(c === 'auth/operation-not-allowed') showLoginError('系統還沒開啟「帳號密碼登入」，請管理員到 Firebase 後台開啟。');
+      else if(c === 'auth/user-disabled') showLoginError('這個帳號已經停用，請找管理員。');
+      else if(c === 'auth/network-request-failed') showLoginError('網路連不上，請檢查網路後再試。');
+      else showLoginError('登入失敗，請再試一次。（' + c + '）');
+    }finally{ btn.disabled = false; btn.textContent = '登入 Masuk'; }
+  }
+  document.getElementById('pwLoginForm').addEventListener('submit', (e)=>{ e.preventDefault(); go(); });
+})();
 
 
 
