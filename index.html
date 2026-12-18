@@ -3145,7 +3145,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-3';
+const APP_VERSION = '2026.12.18-5';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -10742,6 +10742,11 @@ function renderDailyPreview(){
     (d.length ? d.slice(0, 7).map(x=> '<div class="dly-day"><b>' + x.day.replace(/-/g,'/') + '</b>　' + new Set(x.rows.map(r=> r.order.id)).size + ' 張單：' +
       escapeHtml(Array.from(new Set(x.rows.map(r=> r.order.customer || ''))).slice(0, 8).join('、')) + (new Set(x.rows.map(r=> r.order.customer)).size > 8 ? '…' : '') + '</div>').join('') + (d.length > 7 ? '<div class="dly-day">…還有 ' + (d.length - 7) + ' 天</div>' : '')
       : '<div class="dly-day" style="color:var(--ink-dim);">這段期間沒有訂單</div>');
+  if(document.getElementById('dlyBasis').value === 'shipped' && nItems){
+    const SMx = { today:'🚚 寄貨', tomorrow:'📦 送貨', pickup:'🙋 自取' };
+    const cnt = {}; d.forEach(x=> x.rows.forEach(r=>{ const k = SMx[r.item.shipMethod] || '❓ 沒選'; cnt[k] = cnt[k] || new Set(); cnt[k].add(r.order.id); }));
+    el.insertAdjacentHTML('beforeend', '<div class="dly-day">依出貨方式分開印：' + Object.keys(cnt).map(k=> k + ' ' + cnt[k].size + ' 張').join('　') + '</div>');
+  }
   const btn = document.getElementById('dlyPrint'); btn.disabled = !nItems;
   btn.textContent = document.getElementById('dlyBasis').value === 'shipped' ? '🖨 列印每日出貨確認表' : '🖨 列印每日訂單表';
 }
@@ -10760,30 +10765,41 @@ function printDailyOrders(){
     const dt = new Date(x.day + 'T00:00:00');
     if(shipMode){
       const orderIds = []; x.rows.forEach(r=>{ if(!orderIds.includes(r.order.id)) orderIds.push(r.order.id); });
-      let body = '', lastOid = null, n = 0;
-      x.rows.forEach(r=>{
-        const o = r.order, it = r.item, first = o.id !== lastOid; lastOid = o.id; if(first) n++;
-        const span = first ? x.rows.filter(y=> y.order.id === o.id).length : 0;
-        const ct = it.qcAt ? new Date(it.qcAt) : null;
-        const diff = hasShipQtyDiff(it);
-        body += '<tr class="' + (first ? 'o-first' : '') + '">' +
-          (first ? '<td rowspan="' + span + '" class="c">' + n + '</td><td rowspan="' + span + '"><b>' + esc(o.customer || '') + '</b><div class="sub">' + esc(o.orderNo || '') + '</div></td>' : '') +
-          '<td class="code">' + esc(itemCodeText(it) || '') + '</td>' +
-          '<td><b>' + esc(it.product || '') + '</b>' + (it.spec ? '<div class="sub">' + esc(it.spec) + '</div>' : '') + '</td>' +
-          '<td class="r">' + esc(qtyWithUnit(it.qty, it)) + '</td>' +
-          '<td class="r"><b' + (diff ? ' style="text-decoration:underline;"' : '') + '>' + esc(qtyWithUnit(shipQtyOf(it), it)) + '</b></td>' +
-          '<td>' + esc(it.productBatchNo || '') + '</td>' +
-          '<td class="sub2">' + (it.productMfgDate ? '製 ' + esc(it.productMfgDate.replace(/-/g,'/')) : '') + (it.productExpDate ? '<br>效 ' + esc(it.productExpDate.replace(/-/g,'/')) : '') + '</td>' +
-          '<td class="c">' + esc(SM[it.shipMethod] || '') + '</td>' +
-          '<td class="c">' + esc(it.coa || '') + '</td>' +
-          '<td class="sub2">' + (it.qcBy ? esc(it.qcBy) : '') + (ct ? '<br>' + String(ct.getHours()).padStart(2,'0') + ':' + String(ct.getMinutes()).padStart(2,'0') : '') + (it.releaseBy ? '<br>放行 ' + esc(it.releaseBy) : '') + '</td></tr>';
-      });
+      const colg = '<colgroup>' + (portrait
+          ? '<col style="width:4%"><col style="width:15%"><col style="width:9%"><col style="width:17%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:12%"><col style="width:7%"><col style="width:10%">'
+          : '<col style="width:3%"><col style="width:16%"><col style="width:9%"><col style="width:20%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:6%"><col style="width:9%">') + '</colgroup>';
+      const thead = '<thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>訂購</th><th>實際出貨</th><th>批號</th><th>製造／有效</th><th>COA</th><th>確認人</th></tr></thead>';
+      let n = 0;
+      const tableOf = (rows)=>{
+        let body = '', lastOid = null;
+        rows.forEach(r=>{
+          const o = r.order, it = r.item, first = o.id !== lastOid; lastOid = o.id; if(first) n++;
+          const span = first ? rows.filter(y=> y.order.id === o.id).length : 0;
+          const ct = it.qcAt ? new Date(it.qcAt) : null;
+          const diff = hasShipQtyDiff(it);
+          body += '<tr class="' + (first ? 'o-first' : '') + '">' +
+            (first ? '<td rowspan="' + span + '" class="c">' + n + '</td><td rowspan="' + span + '"><b>' + esc(o.customer || '') + '</b><div class="sub">' + esc(o.orderNo || '') + '</div></td>' : '') +
+            '<td class="code">' + esc(itemCodeText(it) || '') + '</td>' +
+            '<td><b>' + esc(it.product || '') + '</b>' + (it.spec ? '<div class="sub">' + esc(it.spec) + '</div>' : '') + '</td>' +
+            '<td class="r">' + esc(qtyWithUnit(it.qty, it)) + '</td>' +
+            '<td class="r"><b' + (diff ? ' style="text-decoration:underline;"' : '') + '>' + esc(qtyWithUnit(shipQtyOf(it), it)) + '</b></td>' +
+            '<td>' + esc(it.productBatchNo || '') + '</td>' +
+            '<td class="sub2">' + (it.productMfgDate ? '製 ' + esc(it.productMfgDate.replace(/-/g,'/')) : '') + (it.productExpDate ? '<br>效 ' + esc(it.productExpDate.replace(/-/g,'/')) : '') + '</td>' +
+            '<td class="c">' + esc(it.coa || '') + '</td>' +
+            '<td class="sub2">' + (it.qcBy ? esc(it.qcBy) : '') + (ct ? '<br>' + String(ct.getHours()).padStart(2,'0') + ':' + String(ct.getMinutes()).padStart(2,'0') : '') + (it.releaseBy ? '<br>放行 ' + esc(it.releaseBy) : '') + '</td></tr>';
+        });
+        return body;
+      };
+      // 依出貨方式分開：寄貨／送貨／自取／沒選
+      const groupsSM = [['today','🚚 寄貨'],['tomorrow','📦 送貨'],['pickup','🙋 自取'],['','❓ 沒選出貨方式']].map(([k, t])=>{
+        const rows = x.rows.filter(r=> (SM[r.item.shipMethod] ? r.item.shipMethod : '') === k);
+        return { t, rows };
+      }).filter(g=> g.rows.length);
+      // 同一張表格，寄貨／送貨／自取各一區
+      const sections = '<table>' + colg + thead + '<tbody>' + groupsSM.map(g=> '<tr class="gh"><td colspan="10">' + g.t + '<span>　' + new Set(g.rows.map(r=> r.order.id)).size + ' 張單、' + g.rows.length + ' 個品項</span></td></tr>' + tableOf(g.rows)).join('') + '</tbody></table>';
       return '<section class="pg"><div class="hd"><div><div class="co">佳輝香料</div><h1>每日出貨確認表</h1></div>' +
         '<div class="hd-r"><div class="day">' + x.day.replace(/-/g,'/') + '（' + wk[dt.getDay()] + '）</div><div class="sub">依確認出貨日　共 ' + orderIds.length + ' 張訂單、' + x.rows.length + ' 個品項</div></div></div>' +
-        '<table><colgroup>' + (portrait
-          ? '<col style="width:4%"><col style="width:14%"><col style="width:9%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:11%"><col style="width:5%"><col style="width:7%"><col style="width:9%">'
-          : '<col style="width:3%"><col style="width:15%"><col style="width:9%"><col style="width:19%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:6%"><col style="width:6%"><col style="width:6%">') +
-        '</colgroup><thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>訂購</th><th>實際出貨</th><th>批號</th><th>製造／有效</th><th>方式</th><th>COA</th><th>確認人</th></tr></thead><tbody>' + body + '</tbody></table>' +
+        sections +
         '<div class="sign"><div>出貨人：</div><div>主管確認：</div><div>列印時間：' + (function(){ const nn = new Date(); return ymdLocal(nn).replace(/-/g,'/') + ' ' + String(nn.getHours()).padStart(2,'0') + ':' + String(nn.getMinutes()).padStart(2,'0'); })() + '</div></div></section>';
     }
     const orderIds = []; x.rows.forEach(r=>{ if(!orderIds.includes(r.order.id)) orderIds.push(r.order.id); });
@@ -10821,6 +10837,7 @@ function printDailyOrders(){
     '.co{ font-size:13px; letter-spacing:2px; } h1{ font-size:22px; margin:0; letter-spacing:3px; } .hd-r{ text-align:right; } .day{ font-size:22px; font-weight:900; }' +
     'table{ width:calc(100% - 2px); border-collapse:collapse; font-size:12.5px; table-layout:fixed; } th,td{ border:1px solid #000; padding:4px 5px; vertical-align:top; word-break:break-word; } th{ background:#e6e6e6; font-size:12px; }' +
     'thead{ display:table-header-group; } tr{ page-break-inside:avoid; } tr.o-first td{ border-top:2px solid #000; }' +
+    'tr.gh td{ background:#d9d9d9; font-size:14px; font-weight:900; padding:5px 8px; border-top:2.5px solid #000; } tr.gh span{ font-size:11.5px; font-weight:400; } tr.gh{ page-break-after:avoid; break-after:avoid; }' +
     '.sub2{ font-size:10.5px; line-height:1.35; } .sub{ font-size:11px; color:#333; margin-top:1px; } .c{ text-align:center; } .r{ text-align:right; white-space:nowrap; } .code{ font-family:Arial,sans-serif; font-size:11.5px; word-break:break-all; } .note{ font-size:11.5px; }' +
     'tr.cx td{ color:#777; text-decoration:line-through; } tr.cx td[rowspan]{ text-decoration:none; }' +
     '.sign{ display:flex; gap:30px; margin-top:14px; font-size:13px; } .sign div{ flex:1; border-bottom:1px solid #000; padding-bottom:16px; } .sign div:last-child{ flex:0 0 auto; border:none; color:#444; }' +
