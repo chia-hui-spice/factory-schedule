@@ -1879,7 +1879,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
     <div class="sheet-handle"></div>
     <button type="button" id="btnCloseBomTop" class="sheet-close-top">✕ 關閉</button>
     <h2 class="i18n">進銷存管理</h2>
-    <div class="report-updated">庫存確認→排程生產自動扣原料、添加物、包材（依成品配方）；排程生產→標籤印製自動加成品(並依配方扣半成品)；標籤印製→出貨自動扣成品</div>
+    <div class="report-updated">庫存確認→排程生產自動扣原料、添加物、包材（依成品配方）；<b>充填包裝完成（→裝箱確認）自動加成品</b>；裝箱確認→出貨確認自動扣成品</div>
     <button type="button" id="btnHalalOverview" style="width:100%; margin:4px 0 6px 0; padding:12px 14px; font-size:17px; font-weight:800; color:var(--green); background:rgba(76,168,114,0.10); border:2px dashed var(--green); border-radius:12px; cursor:pointer;">🕌 清真管理總覽（證書到期、配方檢查）</button>
     <button type="button" id="btnOpenBulkImport" style="width:100%; margin:4px 0 12px 0; padding:12px 14px; font-size:17px; font-weight:800; color:var(--teal); background:rgba(43,182,163,0.10); border:2px dashed var(--teal); border-radius:12px; cursor:pointer;">📤 Excel 批次建檔（原料／添加物／包材／半成品／成品）</button>
 
@@ -3150,7 +3150,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-8';
+const APP_VERSION = '2026.12.18-9';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -3767,7 +3767,7 @@ function fgWay(label, order){
 // 舊的出入庫紀錄原因 → 入庫方式
 function txInWay(t){
   let r = t.reason || '';
-  if(r === '標籤印製完成') r = '生產入庫';
+  if(r === '標籤印製完成' || r === '充填包裝完成') r = '生產入庫';
   const o = [t.relatedOrderNo ? '訂單 ' + t.relatedOrderNo : '', t.relatedCustomer || ''].filter(Boolean).join(' ');
   return (r || '入庫') + (o ? '・' + o : '');
 }
@@ -5430,7 +5430,7 @@ async function updateDoneItemBatch(order, item, changes){
   const qty = (item.actualYieldQty !== undefined && item.actualYieldQty !== null && item.actualYieldQty !== '') ? Number(item.actualYieldQty) : Number(item.qty || 0);
   const f = finishedGoods.find(x=> x.product === item.product && (x.spec || '') === (item.spec || ''));
   let fgChanged = false;
-  if(f && qty > 0){
+  if(f && qty > 0 && fgIsIn(order, item)){ // 還沒入庫（充填包裝完成才入庫）就不用移成品批次
     const ob = (f.batches || []).find(b=> (b.batchNo || '') === old.batchNo);
     if(next.batchNo !== old.batchNo){
       const take = ob ? Math.min(ob.stock || 0, qty) : 0;
@@ -5939,6 +5939,8 @@ function wireRefillBatch(root){
     render();
     const saved = await saveOrders();
     if(!saved){ picked.forEach((x,i)=>{ x.item.status = prev[i].s; x.item.packagingStaff = prev[i].p; x.item.packagingDate = prev[i].d; }); render(); return; }
+    for(const x of picked){ await fgStockInAtRefill(x.order, x.item); }
+    await saveOrders();
     refillSel.clear();
     showToast('已完成 ' + picked.length + ' 個品項，移至「裝箱確認」');
   };
@@ -6976,6 +6978,7 @@ function shortageRows(){
     const q = Number(it.qty) || 0;
     if(it.status === 'pending' || it.status === 'inprogress'){ const r = get(it); r.need += q; r.needOrders.push({ o, it }); r.allOrders.push({ o, it, q }); }
     else if(it.status === 'labeling'){ const r = get(it); r.making += q; r.makingOrders.push({ o, it }); r.allOrders.push({ o, it, q }); }
+    else if((it.status === 'done' || it.status === 'refill') && !fgIsIn(o, it)){ const r = get(it); r.making += q; r.makingOrders.push({ o, it }); r.allOrders.push({ o, it, q }); } // 還沒充填包裝完成：還沒入庫，做好會補進來
     else if(it.status === 'done' || it.status === 'refill' || it.status === 'boxing'){ const r = get(it); const sq = Number(shipQtyOf(it)) || 0; r.reserved += sq; r.allOrders.push({ o, it, q: sq }); }
   }));
   const rnd = (n)=> Math.round(n * 1000) / 1000;
@@ -6999,9 +7002,9 @@ function renderShortage(){
   const nShort = all.filter(r=> r.shortNow > 0).length;
   const head = '<div class="sh-sum">' + (nShort ? '⚠️ 目前庫存不夠的成品有 <b>' + nShort + '</b> 種' : '✅ 目前成品庫存夠應付所有還沒出貨的訂單') + '</div>';
   if(!rows.length){ document.getElementById('shBody').innerHTML = head + '<div style="padding:20px; text-align:center; color:var(--ink-dim);">' + (kw ? '還沒出貨的訂單裡找不到「' + escapeHtml(kw) + '」' : showAll ? '目前沒有還沒出貨的訂單' : '沒有不夠的品項') + '</div>'; return; }
-  const parts = (r)=> [r.need ? '還沒生產 ' + fmt(r.need, r) : '', r.making ? '排程生產中 ' + fmt(r.making, r) : '', r.reserved ? '已做好 ' + fmt(r.reserved, r) : ''].filter(Boolean).join('・');
+  const parts = (r)=> [r.need ? '還沒生產 ' + fmt(r.need, r) : '', r.making ? '生產中（還沒入庫）' + fmt(r.making, r) : '', r.reserved ? '已做好 ' + fmt(r.reserved, r) : ''].filter(Boolean).join('・');
   document.getElementById('shBody').innerHTML = head +
-    '<div class="sh-table"><div class="sh-row sh-th"><span>品項 / 規格</span><span>還沒出貨的訂單</span><span>目前成品庫存</span><span>目前庫存夠不夠</span><span>排程生產中<small>（做好會補進來）</small></span><span>等生產中的做好後</span></div>' +
+    '<div class="sh-table"><div class="sh-row sh-th"><span>品項 / 規格</span><span>還沒出貨的訂單</span><span>目前成品庫存</span><span>目前庫存夠不夠</span><span>生產中<small>（排程生產～充填包裝，做好會補進來）</small></span><span>等生產中的做好後</span></div>' +
     rows.map((r, i)=>
       '<div class="sh-row' + (r.shortNow > 0 ? ' short' : ' ok') + '" data-sh="' + i + '">' +
         '<span class="sh-prod"><b>' + escapeHtml(r.product) + '</b>' + (r.spec ? '<small>' + escapeHtml(r.spec) + '</small>' : '') + (r.code ? '<small class="zl-code">' + escapeHtml(r.code) + '</small>' : '') + '</span>' +
@@ -7655,8 +7658,9 @@ function renderListInner(){
       if(!savedZ){ readyZ.forEach((it, i)=>{ it.status = prevZ[i].s; it.productionZones = prevZ[i].z; }); render(); return; }
       for(const it of readyZ){
         await deductStockForItem(it, o);
-        if(it.vendorDirect){ const yq = (it.actualYieldQty !== undefined && it.actualYieldQty !== null && it.actualYieldQty !== '') ? it.actualYieldQty : it.qty; await addFinishedGoodStock(it, false, o, yq); }
+        if(it.vendorDirect){ const yq = (it.actualYieldQty !== undefined && it.actualYieldQty !== null && it.actualYieldQty !== '') ? it.actualYieldQty : it.qty; await addFinishedGoodStock(it, false, o, yq); it.fgState = 'in'; }
       }
+      if(readyZ.some(it=> it.vendorDirect)) await saveOrders();
       showToast('已送 ' + readyZ.length + ' 項到「排程生產」' + (blockedZ.length ? '；' + blockedZ.length + ' 項還沒選生產線' : ''));
       return;
     }
@@ -7687,6 +7691,7 @@ function renderListInner(){
     // 裝箱確認 → 出貨確認：跟單項一樣扣成品庫存
     if(tab === 'boxing'){ for(const it of ready){ if(!it.stockPreDeducted) await deductFinishedGoodStock(it, false, o); } }
     if(tab === 'done'){ for(const it of ready){ if(it.vendorDirect && it.status === 'shipped' && !it.stockPreDeducted) await deductFinishedGoodStock(it, false, o); } }
+    if(tab === 'refill'){ for(const it of ready){ await fgStockInAtRefill(o, it); } await saveOrders(); }
     showToast('已完成 ' + ready.length + ' 項，移至「' + STATUS_LABEL[next] + '」' + (blocked.length ? '；' + blocked.length + ' 項' + why : ''));
   });
   wrap.querySelectorAll('[data-boxcheck]').forEach(b=> b.onclick = (e)=>{
@@ -7960,8 +7965,14 @@ function renderListInner(){
         await deductStockForItem(item, order); // 廠商直出不會扣
       }
       if((wasLabeling || wasInprogress) && item.status === 'done'){
-        const yieldQty = (item.actualYieldQty !== undefined && item.actualYieldQty !== null && item.actualYieldQty !== '') ? item.actualYieldQty : item.qty;
-        await addFinishedGoodStock(item, false, order, yieldQty);
+        if(item.vendorDirect){ await addFinishedGoodStock(item, false, order, yieldQtyOf(item)); item.fgState = 'in'; }
+        else item.fgState = 'none'; // 成品等充填包裝完成才入庫
+        await saveOrders();
+      }
+      if(prevStatus === 'refill' && item.status === 'boxing'){
+        await fgStockInAtRefill(order, item);
+        await saveOrders();
+        showToast('已移至「裝箱確認」，成品入庫 +' + yieldQtyOf(item) + ' ' + orderUnit(item));
       }
       if((wasBoxing || wasDone) && item.status === 'shipped' && !item.stockPreDeducted){
         await deductFinishedGoodStock(item, false, order);
@@ -7998,6 +8009,8 @@ function renderListInner(){
       const wasLabeling = item.status === 'labeling';
       const wasDone = item.status === 'done';
       const wasShipped = item.status === 'shipped';
+      const wasBoxingB = item.status === 'boxing';
+      const wasInB = fgIsIn(order, item);
       item.status = prevStatusOf(item);
       if(item.status !== 'done') delete item.completedAt;
       if(item.status !== 'shipped'){ delete item.shippedAt; }
@@ -8010,12 +8023,22 @@ function renderListInner(){
         await restoreStockForItem(item, order);
       }
       if(wasDone && (item.status === 'labeling' || item.status === 'inprogress')){
-        const yieldQty = (item.actualYieldQty !== undefined && item.actualYieldQty !== null && item.actualYieldQty !== '') ? item.actualYieldQty : item.qty;
-        await deductFinishedGoodStock(item, true, order, yieldQty);
+        if(item.vendorDirect){ await deductFinishedGoodStock(item, true, order, yieldQtyOf(item)); }
+        else if(wasInB){ const q = (item.fgInQty !== undefined && item.fgInQty !== null) ? Number(item.fgInQty) : yieldQtyOf(item); await deductFinishedGoodStock(item, true, order, q); delete item.fgInQty; }
+        item.fgState = 'none';
+        await saveOrders();
+      }
+      if(wasBoxingB && item.status === 'refill' && item.fgState === 'in'){ // 裝箱確認退回充填包裝：充填包裝完成時入庫的扣回來
+        const q = (item.fgInQty !== undefined && item.fgInQty !== null) ? Number(item.fgInQty) : yieldQtyOf(item);
+        await deductFinishedGoodStock(item, true, order, q);
+        item.fgState = 'none'; delete item.fgInQty;
+        await saveOrders();
+        showToast('已退回「充填包裝」，剛剛入庫的成品已扣回 -' + q);
       }
       if(wasShipped && (item.status === 'boxing' || item.status === 'done') && !item.stockPreDeducted){
         await addFinishedGoodStock(item, true, order, deductedQtyOf(item), '出貨確認退回');
         delete item.shippedDeductedQty;
+        if(!item.vendorDirect){ item.fgState = 'in'; item.fgInQty = deductedQtyOf(item); await saveOrders(); }
       }
     };
   });
@@ -9838,7 +9861,8 @@ document.getElementById('btnCancelItem').onclick = ()=>{
   let h = '';
   if(st === 'pending' || st === 'inprogress') h = '📦 這個品項還沒扣任何原料或成品庫存，直接取消就好。';
   else if(st === 'labeling') h = '<label class="halal-sub"><input type="checkbox" id="ciRestoreMat"> 把這個品項已扣掉的原料退回庫存</label><div style="color:var(--ink-dim); font-size:13.5px;">還沒開始調配才勾；已經調配好、原料用掉了就不要勾。</div>';
-  else if(st === 'done' || st === 'refill' || st === 'boxing') h = '📦 這個品項的成品已經入庫，取消後成品會<b>留在成品庫存</b>，可以給其他訂單用（不會自動扣掉）。';
+  else if((st === 'done' || st === 'refill' || st === 'boxing') && fgIsIn(order, item)) h = '📦 這個品項的成品已經入庫，取消後成品會<b>留在成品庫存</b>，可以給其他訂單用（不會自動扣掉）。';
+  else if(st === 'done' || st === 'refill') h = '📦 這個品項還沒入成品庫存（充填包裝完成才入庫），取消不會影響成品庫存。';
   else if(st === 'shipped') h = '<label class="halal-sub"><input type="checkbox" id="ciReturnFg" checked> 把成品退回成品庫存（' + escapeHtml(qtyWithUnit(item.qty, item)) + '）</label><div style="color:var(--ink-dim); font-size:13.5px;">貨還沒出去才勾；已經出去了（例如客人退貨另外處理）就不要勾。</div>';
   document.getElementById('ciStock').innerHTML = h;
   document.getElementById('cancelItemOverlay').classList.add('show');
@@ -16543,10 +16567,42 @@ async function restoreStockForItem(item, order){
   showToast('已歸還對應原料/半成品庫存');
 }
 
+// ---- 成品入庫時間點：2026/12/18 起改成「充填包裝完成（→裝箱確認）」才入庫（廠商直出照舊）----
+// item.fgState：'in' = 這個品項的成品已經入庫；'none' = 還沒入庫；沒有 = 舊資料，用規則判斷
+const FG_IN_AT_REFILL_SINCE = Date.parse('2026-12-18T13:00:00+08:00');
+function yieldQtyOf(it){ return (it.actualYieldQty !== undefined && it.actualYieldQty !== null && it.actualYieldQty !== '') ? Number(it.actualYieldQty) : Number(it.qty || 0); }
+function fgIsIn(order, it){
+  if(!it) return false;
+  if(it.fgState === 'in') return true;
+  if(it.fgState === 'none') return false;
+  if(!['done','refill','boxing'].includes(it.status)) return false;
+  if(it.vendorDirect || it.status === 'boxing') return true;           // 舊流程：到裝箱確認一定已經入庫
+  if(it.completedAt && it.completedAt < FG_IN_AT_REFILL_SINCE) return true; // 改版前就進標籤印製的：當時已入庫
+  try{ // 還沒重新整理的舊版裝置按的：出入庫紀錄裡會有「標籤印製完成」那一筆
+    const f = finishedGoods.find(x=> x.product === it.product && (x.spec || '') === (it.spec || ''));
+    if(f && allInventoryTransactions().some(t=> t.kind === 'finishedGood' && t.type === 'in' && t.itemId === f.id && t.relatedOrderId === order.id && t.reason === '標籤印製完成')) return true;
+  }catch(e){}
+  return false;
+}
+// 充填包裝完成 → 成品入庫
+async function fgStockInAtRefill(order, it){
+  if(!it || it.vendorDirect) return;
+  if(fgIsIn(order, it)){ it.fgState = 'in'; return; }
+  const q = yieldQtyOf(it);
+  await addFinishedGoodStock(it, true, order, q, '充填包裝完成');
+  it.fgState = 'in'; it.fgInQty = q;
+}
+// 退回到還沒入庫的階段 → 把入庫的扣回來
+async function fgStockOutOnBack(order, it){
+  if(!it || it.vendorDirect || !fgIsIn(order, it)) { if(it && !it.vendorDirect) it.fgState = 'none'; return; }
+  const q = (it.fgInQty !== undefined && it.fgInQty !== null) ? Number(it.fgInQty) : yieldQtyOf(it);
+  await deductFinishedGoodStock(it, true, order, q);
+  it.fgState = 'none'; delete it.fgInQty;
+}
 async function addFinishedGoodStock(item, silent, order, qtyOverride, reason){
   const qty = (qtyOverride !== undefined && qtyOverride !== null && qtyOverride !== '') ? qtyOverride : (item.qty||0);
   const f = findOrCreateFinishedGood(item.product, item.spec);
-  const wayLabel = reason || (item.vendorDirect ? '廠商直出入庫' : '生產入庫');
+  const wayLabel = (reason && reason !== '充填包裝完成') ? reason : (item.vendorDirect ? '廠商直出入庫' : '生產入庫');
   addFinishedGoodBatchStock(f, qty, item.productBatchNo||'', item.productMfgDate||'', item.productExpDate||'', fgWay(wayLabel, order));
   logInventoryTransaction('finishedGood', f.id, f.product, 'in', item.productBatchNo||'', qty, reason || '標籤印製完成', order);
   await saveBomData();
