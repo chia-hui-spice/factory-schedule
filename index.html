@@ -919,6 +919,11 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   .dly-cb{display:flex; align-items:center; gap:6px; font-size:14px; color:var(--ink-dim); margin-bottom:8px;}
   .dly-sum{font-size:16px; margin:6px 0; } .dly-sum b{color:var(--teal);}
   .dly-day{font-size:14px; padding:5px 0; border-bottom:1px dashed var(--line); line-height:1.5;}
+  .dup-warn{margin:6px 0 8px; padding:9px 12px; border-radius:10px; border:2px solid var(--red); background:rgba(229,84,77,0.12); color:var(--red); font-size:14.5px; font-weight:700; line-height:1.55;}
+  .dup-warn b{color:var(--ink);}
+  .dup-other{color:var(--ink-dim); font-weight:600; font-size:13.5px;}
+  .dup-this{margin-top:4px; color:var(--ink); font-size:16px;}
+  .dup-this b{font-size:18px; color:var(--amber);}
   .ld-need{font-size:15px; font-weight:700; color:var(--amber); line-height:1.6;}
   .ld-repick{margin-left:6px; padding:2px 8px; border-radius:6px; border:1px solid var(--line); background:var(--panel-raised); color:var(--ink-dim); cursor:pointer; font-size:12.5px;}
   .cb-ld-note{margin:4px 0 6px; padding:6px 9px; border-radius:8px; background:rgba(240,173,40,0.14); color:var(--amber); font-weight:700; font-size:14px;}
@@ -3145,7 +3150,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-5';
+const APP_VERSION = '2026.12.18-8';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -7471,7 +7476,7 @@ function renderListInner(){
       const lbIds = 'data-lb-oid="' + order.id + '" data-lb-iid="' + item.id + '"';
       const ldRule = itemUsesMaterialDate(order, item);
       const labelEditHtml = (currentTab === 'labeling' && item.status === 'labeling') ?
-        '<div class="ship-inline label-inline"><div class="si-label" style="font-size:15px; color:var(--teal);">' + (item.vendorDirect ? '產品批號 / 日期（印在標籤上）' : '批號 / 日期') + '</div>' +
+        '<div class="ship-inline label-inline"><div class="si-label" style="font-size:15px; color:var(--teal);">' + (item.vendorDirect ? '產品批號 / 日期（印在標籤上）' : '批號 / 日期') + '</div>' + dupWarnHtml(order, item) +
         '<div class="simple-batch editable lb-grid">' +
           '<div><span>' + (item.vendorDirect ? '產品製造日期（可不填）' : ldRule ? '🏭 廠內製造日期（烘烤過篩日・不印在標籤） <b style="color:var(--red);">*</b>' : '產品製造日期(調配、研磨日期) <b style="color:var(--red);">*</b>') + '</span><input type="date" class="lb-mfg" ' + lbIds + ' value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
           ((item.vendorDirect && !item.productBatchNo && item.due)
@@ -7484,7 +7489,7 @@ function renderListInner(){
         '</div>' : '';
       // 標籤印製、充填包裝：批號／製造日期／有效日期都還可以改（成品庫存批次跟著移），到裝箱確認以後就不能改
       // 裝箱確認：平常不能改；但如果批號或製造日期是空的（舊資料），也打開讓他補，不然會卡住
-      const doneEditHtml = ((currentTab === 'done' && item.status === 'done') || (currentTab === 'refill' && item.status === 'refill') || (currentTab === 'boxing' && item.status === 'boxing' && missingBatchInfo(item))) ? '<div class="simple-batch editable">' +
+      const doneEditHtml = ((currentTab === 'done' && item.status === 'done') || (currentTab === 'refill' && item.status === 'refill') || (currentTab === 'boxing' && item.status === 'boxing' && missingBatchInfo(item))) ? dupWarnHtml(order, item) + '<div class="simple-batch editable">' +
                 '<div><span>批號 ✎</span><div class="bp-wrap"><input type="text" class="db-batch" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productBatchNo || '') + '" placeholder="選或打" autocomplete="off">' + batchPickHtml('db', 'data-db-oid="' + order.id + '" data-db-iid="' + item.id + '"') + '</div></div>' +
                 '<div><span>' + (ldRule ? '🏭 廠內製造日期 ✎（不印在標籤）' : '製造日期 ✎') + '</span><input type="date" class="db-mfg" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productMfgDate || '') + '"></div>' +
                 '<div><span>' + (ldRule ? '🏭 廠內有效日期 ✎（不印在標籤）' : '有效日期 ✎') + '</span><input type="date" class="db-exp" data-db-oid="' + order.id + '" data-db-iid="' + item.id + '" value="' + escapeHtml(item.productExpDate || '') + '">' + expQuickBtns('db', order.id, item.id) + '</div>' +
@@ -12055,6 +12060,51 @@ async function savePermissions(){
   }
 }
 
+// ---- ⚠ 同一個客戶好幾張單有一樣的品項：填批號／日期前先確認是哪一張 ----
+function dupSiblings(order, item){
+  if(!order || !item) return [];
+  const cust = String(order.customer || '').trim(), sp = normalizeSpec(item.spec || '');
+  const out = [];
+  orders.forEach(o=>{
+    if(o.id === order.id || String(o.customer || '').trim() !== cust) return;
+    (o.items || []).forEach(it=>{
+      if(it.deleted || it.status === 'cancelled' || it.status === 'qc') return;
+      if(it.product === item.product && normalizeSpec(it.spec || '') === sp) out.push({ order:o, item:it });
+    });
+  });
+  return out;
+}
+function dupDesc(o, it){ return (o.orderNo || '（沒有單號）') + '（' + qtyWithUnit(it.qty, it) + '・' + (fmtDueShort(it.due) || '－') + ' 出貨・' + (STATUS_LABEL[it.status] || '') + (it.productBatchNo ? '・批號 ' + it.productBatchNo : '') + '）'; }
+function dupWarnHtml(order, item){
+  const sib = dupSiblings(order, item); if(!sib.length) return '';
+  return '<div class="dup-warn">⚠ 「' + escapeHtml(order.customer || '') + '」還有 <b>' + sib.length + '</b> 張單也有「' + escapeHtml(item.product) + '」：' +
+    sib.map(x=> '<div class="dup-other">・' + escapeHtml(dupDesc(x.order, x.item)) + '</div>').join('') +
+    '<div class="dup-this">👉 你現在填的是：<b>' + escapeHtml(order.orderNo || '') + '</b>（' + escapeHtml(qtyWithUnit(item.qty, item)) + '・' + escapeHtml(fmtDueShort(item.due) || '－') + ' 出貨）</div></div>';
+}
+const dupConfirmed = new Set();
+let dupAsking = false;
+async function dupGuard(e){
+  const t = e.target; if(!t || !t.closest) return;
+  const box = t.closest('.lb-grid, .simple-batch.editable, .lb-clear, .db-clear');
+  if(!box) return;
+  const ctrl = t.closest('input, button, select, label, [data-bp-kind], .bp-btn'); if(!ctrl) return;
+  const idEl = (t.closest('[data-lb-iid],[data-db-iid]')) || box.querySelector('[data-lb-iid],[data-db-iid]') || (box.closest('.item-row') && box.closest('.item-row').querySelector('[data-lb-iid],[data-db-iid]'));
+  if(!idEl) return;
+  const iid = idEl.dataset.lbIid || idEl.dataset.dbIid, oid = idEl.dataset.lbOid || idEl.dataset.dbOid;
+  if(!iid || dupConfirmed.has(iid)) return;
+  const order = orders.find(o=> o.id === oid); const item = order && (order.items || []).find(i=> i.id === iid);
+  const sib = dupSiblings(order, item); if(!sib.length) return;
+  e.preventDefault(); e.stopPropagation(); if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+  try{ t.blur(); }catch(_){}
+  if(dupAsking) return; dupAsking = true;
+  try{
+    const ok = await showConfirm('「' + (order.customer || '') + '」有好幾張單都有「' + item.product + (item.spec ? ' ' + item.spec : '') + '」：\n\n' +
+      '👉 這張：' + dupDesc(order, item) + '\n' + sib.map(x=> '　 另一張：' + dupDesc(x.order, x.item)).join('\n') +
+      '\n\n你要填批號／日期的是「' + (order.orderNo || '') + '」這張嗎？', '⚠ 確認是哪一張訂單');
+    if(ok){ dupConfirmed.add(iid); if(t.tagName === 'INPUT'){ setTimeout(()=>{ try{ t.focus(); if(t.type === 'date' && t.showPicker) t.showPicker(); }catch(_){} }, 50); } }
+  }finally{ dupAsking = false; }
+}
+['pointerdown','focusin','click'].forEach(ev=> document.addEventListener(ev, (e)=>{ if(ev === 'click' && dupAsking){ return; } dupGuard(e); }, true));
 // ---- ✋ 只能看、不能操作的分頁 ----
 function canActOnTab(tab){
   if(isCurrentUserAdmin) return true;
@@ -13512,6 +13562,7 @@ const HALAL_BODIES = [
   { c:'泰國', list:['CICOT（泰國伊斯蘭中央委員會）'] },
   { c:'越南', list:['HCA（越南清真認證機構）'] },
   { c:'印度', list:['Jamiat Ulama-i-Hind Halal Trust','Halal India'] },
+  { c:'巴基斯坦', list:['JMUIM Halal Pakistan（Jamia Markaz Uloom-e-Islamia Mansoorah，JAKIM 認可）','SANHA Halal Associates Pakistan','PHDA（旁遮普清真發展局 Punjab Halal Development Agency）','International Halal Certification (Pvt) Ltd.','RICA（Renaissance Inspection & Certification Agency）','HCTRS（Halal Certification, Testing and Research Services）','Global Halal Services','PHA（巴基斯坦清真局 Pakistan Halal Authority）'] },
   { c:'中國', list:[] },
   { c:'阿聯', list:['ESMA／MoIAT（阿聯）'] },
   { c:'沙烏地阿拉伯', list:['SFDA（沙烏地食品藥物管理局）'] },
@@ -13525,7 +13576,7 @@ function guessHalalCountry(body){
   const b = String(body || '');
   if(!b) return '';
   for(const g of HALAL_BODIES){ if(g.list.some(n=> n === b)) return g.c; }
-  const rules = [[/THIDA|台灣|臺灣|CMA|中國回教/i,'台灣'],[/BPJPH|MUI|印尼|indonesia/i,'印尼'],[/JAKIM|馬來|malaysia/i,'馬來西亞'],[/MUIS|新加坡|singapore/i,'新加坡'],[/CICOT|泰國|thai/i,'泰國'],[/越南|vietnam/i,'越南'],[/india|印度|jamiat/i,'印度'],[/ESMA|MoIAT|阿聯|UAE|emirates/i,'阿聯'],[/SFDA|沙烏地|saudi/i,'沙烏地阿拉伯'],[/GIMDES|土耳其|turk/i,'土耳其'],[/IFANCA|ISNA|美國|USA/i,'美國'],[/AFIC|澳洲|austral/i,'澳洲'],[/中國|china/i,'中國']];
+  const rules = [[/THIDA|台灣|臺灣|CMA|中國回教/i,'台灣'],[/BPJPH|MUI|印尼|indonesia/i,'印尼'],[/JAKIM|馬來|malaysia/i,'馬來西亞'],[/MUIS|新加坡|singapore/i,'新加坡'],[/CICOT|泰國|thai/i,'泰國'],[/越南|vietnam/i,'越南'],[/pakistan|巴基斯坦|JMUIM|mansoora|SANHA|PHDA|punjab|旁遮普|RICA|renaissance|HCTRS|global halal services|PHA\b/i,'巴基斯坦'],[/india|印度|jamiat/i,'印度'],[/ESMA|MoIAT|阿聯|UAE|emirates/i,'阿聯'],[/SFDA|沙烏地|saudi/i,'沙烏地阿拉伯'],[/GIMDES|土耳其|turk/i,'土耳其'],[/IFANCA|ISNA|美國|USA/i,'美國'],[/AFIC|澳洲|austral/i,'澳洲'],[/中國|china/i,'中國']];
   for(const [re, c] of rules){ if(re.test(b)) return c; }
   return '其他';
 }
