@@ -1560,6 +1560,11 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       <div class="dly-quick">
         <button type="button" data-dly="today">今天</button><button type="button" data-dly="yesterday">昨天</button><button type="button" data-dly="week">這週</button><button type="button" data-dly="month">這個月</button>
       </div>
+      <div class="dly-row">
+        <label>紙張方向
+          <select id="dlyOrient"><option value="portrait">A4 直式</option><option value="landscape">A4 橫式</option></select>
+        </label>
+      </div>
       <label class="dly-cb"><input type="checkbox" id="dlyNoCancel" checked> 不印已取消的品項</label>
       <div id="dlyPreview"></div>
       <button type="button" id="dlyPrint" class="bl-btn" style="border-color:var(--green); color:var(--green); background:rgba(46,204,113,0.10); font-size:17px; padding:12px; margin-top:8px;">🖨 列印每日訂單表</button>
@@ -3140,7 +3145,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-1';
+const APP_VERSION = '2026.12.18-2';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -10743,6 +10748,8 @@ function printDailyOrders(){
   const d = dailyData(); if(!d.length){ showToast('這段期間沒有訂單'); return; }
   const basis = document.getElementById('dlyBasis').value;
   const basisText = { created:'下單日', shipped:'出貨日', due:'預計出貨日' }[basis];
+  const portrait = (document.getElementById('dlyOrient') || {}).value !== 'landscape';
+  try{ localStorage.setItem('dlyOrient', portrait ? 'portrait' : 'landscape'); }catch(e){}
   const esc = escapeHtml;
   const wk = '日一二三四五六';
   const sd = (s)=> s ? String(s).slice(5,10).replace('-','/') : '';
@@ -10769,12 +10776,15 @@ function printDailyOrders(){
     });
     return '<section class="pg"><div class="hd"><div><div class="co">佳輝香料</div><h1>每日訂單表</h1></div>' +
       '<div class="hd-r"><div class="day">' + x.day.replace(/-/g,'/') + '（' + wk[dt.getDay()] + '）</div><div class="sub">依' + basisText + '　共 ' + orderIds.length + ' 張訂單、' + x.rows.length + ' 個品項</div></div></div>' +
-      '<table><colgroup><col style="width:3%"><col style="width:15%"><col style="width:9%"><col style="width:18%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:8%"></colgroup><thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>數量</th><th>預計出貨</th><th>COA</th><th>批號</th><th>備註</th><th>目前狀態</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<table><colgroup>' + (portrait
+        ? '<col style="width:4%"><col style="width:16%"><col style="width:10%"><col style="width:19%"><col style="width:9%"><col style="width:7%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:9%">'
+        : '<col style="width:3%"><col style="width:15%"><col style="width:9%"><col style="width:18%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:8%">') + '</colgroup><thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>數量</th><th>預計出貨</th><th>COA</th><th>批號</th><th>備註</th><th>目前狀態</th></tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="sign"><div>製表：</div><div>主管確認：</div><div>列印時間：' + (function(){ const n = new Date(); return ymdLocal(n).replace(/-/g,'/') + ' ' + String(n.getHours()).padStart(2,'0') + ':' + String(n.getMinutes()).padStart(2,'0'); })() + '</div></div></section>';
   });
   const [a, b] = dailyRange();
   const html = '<!doctype html><html><head><meta charset="utf-8"><title>每日訂單表 ' + a + (a !== b ? '～' + b : '') + '</title><style>' +
-    '@page{ size:A4 landscape; margin:9mm; } body{ font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
+    '@page{ size:A4 ' + (portrait ? 'portrait' : 'landscape') + '; margin:9mm; } body{ font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
+    (portrait ? 'table{ font-size:11px !important; } th{ font-size:10.5px !important; } th,td{ padding:3px 3px !important; } .sub{ font-size:9.5px !important; } .code,.note{ font-size:10px !important; } h1{ font-size:20px !important; } .day{ font-size:19px !important; }' : '') +
     '.pg{ page-break-after:always; break-after:page; } .pg:last-child{ page-break-after:auto; break-after:auto; }' +
     '.hd{ display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2.5px solid #000; padding-bottom:5px; margin-bottom:8px; }' +
     '.co{ font-size:13px; letter-spacing:2px; } h1{ font-size:22px; margin:0; letter-spacing:3px; } .hd-r{ text-align:right; } .day{ font-size:22px; font-weight:900; }' +
@@ -10791,6 +10801,7 @@ function printDailyOrders(){
   w.document.open(); w.document.write(html); w.document.close();
 }
 ['dlyBasis','dlyFrom','dlyTo','dlyNoCancel'].forEach(id=> document.getElementById(id).addEventListener('change', renderDailyPreview));
+try{ const o = localStorage.getItem('dlyOrient'); if(o) document.getElementById('dlyOrient').value = o; }catch(e){}
 document.getElementById('dlyPrint').onclick = printDailyOrders;
 document.querySelectorAll('[data-dly]').forEach(b=> b.onclick = ()=>{
   const t = new Date(); let a = new Date(t), e = new Date(t);
