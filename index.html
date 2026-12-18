@@ -1547,10 +1547,10 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
 
     <div class="report-tab-panel" id="reportPanelDaily" style="display:none;">
       <div class="report-section-title" style="margin-top:0;">📅 每日訂單表（列印存檔）</div>
-      <div style="font-size:14.5px; color:var(--ink-dim); line-height:1.7; margin-bottom:10px;">選日期，印出那一天的所有訂單。可以選好幾天，一天一頁。列印視窗裡「目的地」選「另存為 PDF」就能存成電子檔。已封存的舊訂單也會印出來。</div>
+      <div style="font-size:14.5px; color:var(--ink-dim); line-height:1.7; margin-bottom:10px;">選日期，印出那一天的所有訂單；選「🚚 確認出貨日」就是印那一天按了「出貨確認完成」的出貨確認表。可以選好幾天，一天一頁。列印視窗裡「目的地」選「另存為 PDF」就能存成電子檔。已封存的舊訂單也會印出來。</div>
       <div class="dly-row">
         <label>看哪一種日期
-          <select id="dlyBasis"><option value="created">下單日（打訂單的日期）</option><option value="shipped">出貨日（實際出貨）</option><option value="due">預計出貨日</option></select>
+          <select id="dlyBasis"><option value="created">📝 下單日（打訂單的日期）→ 每日訂單表</option><option value="shipped">🚚 確認出貨日（按了出貨確認完成）→ 每日出貨確認表</option><option value="due">📅 預計出貨日 → 每日訂單表</option></select>
         </label>
       </div>
       <div class="dly-row">
@@ -1558,7 +1558,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
         <label>到<input type="date" id="dlyTo"></label>
       </div>
       <div class="dly-quick">
-        <button type="button" data-dly="today">今天</button><button type="button" data-dly="yesterday">昨天</button><button type="button" data-dly="week">這週</button><button type="button" data-dly="month">這個月</button>
+        <button type="button" data-dly-ship="1" style="border-color:var(--green); color:var(--green);">🚚 今天確認出貨的</button><button type="button" data-dly="today">今天</button><button type="button" data-dly="yesterday">昨天</button><button type="button" data-dly="week">這週</button><button type="button" data-dly="month">這個月</button>
       </div>
       <div class="dly-row">
         <label>紙張方向
@@ -3145,7 +3145,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-2';
+const APP_VERSION = '2026.12.18-3';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -5407,7 +5407,7 @@ function wireOrderShipPanels(root){
     const okc = await showConfirm('「' + o.customer + '」這張訂單的 ' + ready.length + ' 個品項要一起完成出貨確認嗎？' + (waiting ? '\n（另外 ' + waiting + ' 項還沒有 COA 確認人員，會先留在出貨確認）' : ''), '整張訂單出貨確認');
     if(!okc) return;
     const prev = ready.map(it=> ({ status: it.status, actualShipDate: it.actualShipDate }));
-    ready.forEach(it=>{ if(!it.actualShipDate) it.actualShipDate = todayStr(); it.status = 'qc'; });
+    ready.forEach(it=>{ if(!it.actualShipDate) it.actualShipDate = todayStr(); it.status = 'qc'; it.qcAt = Date.now(); it.qcBy = String(currentUserEmail || '').split('@')[0]; });
     render();
     const ok = await saveOrders();
     if(!ok){ ready.forEach((it, i)=>{ it.status = prev[i].status; it.actualShipDate = prev[i].actualShipDate; }); render(); return; }
@@ -7935,7 +7935,7 @@ function renderListInner(){
       const wasLabeling = item.status === 'labeling';
       const wasBoxing = item.status === 'boxing';
       const wasDone = item.status === 'done';
-      if(nextStatus === 'qc') item.qcAt = Date.now();
+      if(nextStatus === 'qc'){ item.qcAt = Date.now(); item.qcBy = String(currentUserEmail || '').split('@')[0]; }
       if(nextStatus === 'shipped' && !item.stockPreDeducted) item.shippedDeductedQty = shipQtyOf(item); // 跟著訂單一起存，換裝置也知道扣了多少
       const prevStatus = item.status, prevCompletedAt = item.completedAt, prevShippedAt = item.shippedAt;
       if(item.status === 'pending') localConfirmedIds.add(item.id);
@@ -10703,7 +10703,7 @@ function switchReportTab(key){
 function ymdLocal(d){ if(!d || isNaN(d)) return ''; const p = (n)=> String(n).padStart(2,'0'); return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()); }
 function itemShipDay(it){
   if(it.actualShipDate) return String(it.actualShipDate).replace(/\//g,'-').slice(0,10);
-  const t = it.shippedAt || it.qcAt; return t ? ymdLocal(new Date(t)) : '';
+  const t = it.qcAt || it.shippedAt; return t ? ymdLocal(new Date(t)) : '';
 }
 function dailyRange(){
   let a = document.getElementById('dlyFrom').value || todayStr(), b = document.getElementById('dlyTo').value || a;
@@ -10721,7 +10721,7 @@ function dailyData(){
     (o.items || []).forEach(it=>{
       if(it.deleted) return;
       if(noCancel && it.status === 'cancelled') return;
-      const day = basis === 'created' ? cday : basis === 'shipped' ? (OS_DONE.includes(it.status) ? itemShipDay(it) : '') : String(it.due || '').slice(0,10);
+      const day = basis === 'created' ? cday : basis === 'shipped' ? (it.status === 'qc' ? itemShipDay(it) : '') : String(it.due || '').slice(0,10);
       if(!day || day < a || day > b) return;
       if(!map.has(day)) map.set(day, []);
       map.get(day).push({ order:o, item:it });
@@ -10743,6 +10743,7 @@ function renderDailyPreview(){
       escapeHtml(Array.from(new Set(x.rows.map(r=> r.order.customer || ''))).slice(0, 8).join('、')) + (new Set(x.rows.map(r=> r.order.customer)).size > 8 ? '…' : '') + '</div>').join('') + (d.length > 7 ? '<div class="dly-day">…還有 ' + (d.length - 7) + ' 天</div>' : '')
       : '<div class="dly-day" style="color:var(--ink-dim);">這段期間沒有訂單</div>');
   const btn = document.getElementById('dlyPrint'); btn.disabled = !nItems;
+  btn.textContent = document.getElementById('dlyBasis').value === 'shipped' ? '🖨 列印每日出貨確認表' : '🖨 列印每日訂單表';
 }
 function printDailyOrders(){
   const d = dailyData(); if(!d.length){ showToast('這段期間沒有訂單'); return; }
@@ -10753,8 +10754,38 @@ function printDailyOrders(){
   const esc = escapeHtml;
   const wk = '日一二三四五六';
   const sd = (s)=> s ? String(s).slice(5,10).replace('-','/') : '';
+  const shipMode = basis === 'shipped';
+  const SM = { today:'寄貨', tomorrow:'送貨', pickup:'自取' };
   const pages = d.map(x=>{
     const dt = new Date(x.day + 'T00:00:00');
+    if(shipMode){
+      const orderIds = []; x.rows.forEach(r=>{ if(!orderIds.includes(r.order.id)) orderIds.push(r.order.id); });
+      let body = '', lastOid = null, n = 0;
+      x.rows.forEach(r=>{
+        const o = r.order, it = r.item, first = o.id !== lastOid; lastOid = o.id; if(first) n++;
+        const span = first ? x.rows.filter(y=> y.order.id === o.id).length : 0;
+        const ct = it.qcAt ? new Date(it.qcAt) : null;
+        const diff = hasShipQtyDiff(it);
+        body += '<tr class="' + (first ? 'o-first' : '') + '">' +
+          (first ? '<td rowspan="' + span + '" class="c">' + n + '</td><td rowspan="' + span + '"><b>' + esc(o.customer || '') + '</b><div class="sub">' + esc(o.orderNo || '') + '</div></td>' : '') +
+          '<td class="code">' + esc(itemCodeText(it) || '') + '</td>' +
+          '<td><b>' + esc(it.product || '') + '</b>' + (it.spec ? '<div class="sub">' + esc(it.spec) + '</div>' : '') + '</td>' +
+          '<td class="r">' + esc(qtyWithUnit(it.qty, it)) + '</td>' +
+          '<td class="r"><b' + (diff ? ' style="text-decoration:underline;"' : '') + '>' + esc(qtyWithUnit(shipQtyOf(it), it)) + '</b></td>' +
+          '<td>' + esc(it.productBatchNo || '') + '</td>' +
+          '<td class="sub2">' + (it.productMfgDate ? '製 ' + esc(it.productMfgDate.replace(/-/g,'/')) : '') + (it.productExpDate ? '<br>效 ' + esc(it.productExpDate.replace(/-/g,'/')) : '') + '</td>' +
+          '<td class="c">' + esc(SM[it.shipMethod] || '') + '</td>' +
+          '<td class="c">' + esc(it.coa || '') + '</td>' +
+          '<td class="sub2">' + (it.qcBy ? esc(it.qcBy) : '') + (ct ? '<br>' + String(ct.getHours()).padStart(2,'0') + ':' + String(ct.getMinutes()).padStart(2,'0') : '') + (it.releaseBy ? '<br>放行 ' + esc(it.releaseBy) : '') + '</td></tr>';
+      });
+      return '<section class="pg"><div class="hd"><div><div class="co">佳輝香料</div><h1>每日出貨確認表</h1></div>' +
+        '<div class="hd-r"><div class="day">' + x.day.replace(/-/g,'/') + '（' + wk[dt.getDay()] + '）</div><div class="sub">依確認出貨日　共 ' + orderIds.length + ' 張訂單、' + x.rows.length + ' 個品項</div></div></div>' +
+        '<table><colgroup>' + (portrait
+          ? '<col style="width:4%"><col style="width:14%"><col style="width:9%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:11%"><col style="width:5%"><col style="width:7%"><col style="width:9%">'
+          : '<col style="width:3%"><col style="width:15%"><col style="width:9%"><col style="width:19%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:6%"><col style="width:6%"><col style="width:6%">') +
+        '</colgroup><thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>訂購</th><th>實際出貨</th><th>批號</th><th>製造／有效</th><th>方式</th><th>COA</th><th>確認人</th></tr></thead><tbody>' + body + '</tbody></table>' +
+        '<div class="sign"><div>出貨人：</div><div>主管確認：</div><div>列印時間：' + (function(){ const nn = new Date(); return ymdLocal(nn).replace(/-/g,'/') + ' ' + String(nn.getHours()).padStart(2,'0') + ':' + String(nn.getMinutes()).padStart(2,'0'); })() + '</div></div></section>';
+    }
     const orderIds = []; x.rows.forEach(r=>{ if(!orderIds.includes(r.order.id)) orderIds.push(r.order.id); });
     let body = '', lastOid = null, n = 0;
     x.rows.forEach(r=>{
@@ -10782,7 +10813,7 @@ function printDailyOrders(){
       '<div class="sign"><div>製表：</div><div>主管確認：</div><div>列印時間：' + (function(){ const n = new Date(); return ymdLocal(n).replace(/-/g,'/') + ' ' + String(n.getHours()).padStart(2,'0') + ':' + String(n.getMinutes()).padStart(2,'0'); })() + '</div></div></section>';
   });
   const [a, b] = dailyRange();
-  const html = '<!doctype html><html><head><meta charset="utf-8"><title>每日訂單表 ' + a + (a !== b ? '～' + b : '') + '</title><style>' +
+  const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + (shipMode ? '每日出貨確認表 ' : '每日訂單表 ') + a + (a !== b ? '～' + b : '') + '</title><style>' +
     '@page{ size:A4 ' + (portrait ? 'portrait' : 'landscape') + '; margin:9mm; } body{ font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
     (portrait ? 'table{ font-size:11px !important; } th{ font-size:10.5px !important; } th,td{ padding:3px 3px !important; } .sub{ font-size:9.5px !important; } .code,.note{ font-size:10px !important; } h1{ font-size:20px !important; } .day{ font-size:19px !important; }' : '') +
     '.pg{ page-break-after:always; break-after:page; } .pg:last-child{ page-break-after:auto; break-after:auto; }' +
@@ -10790,7 +10821,7 @@ function printDailyOrders(){
     '.co{ font-size:13px; letter-spacing:2px; } h1{ font-size:22px; margin:0; letter-spacing:3px; } .hd-r{ text-align:right; } .day{ font-size:22px; font-weight:900; }' +
     'table{ width:calc(100% - 2px); border-collapse:collapse; font-size:12.5px; table-layout:fixed; } th,td{ border:1px solid #000; padding:4px 5px; vertical-align:top; word-break:break-word; } th{ background:#e6e6e6; font-size:12px; }' +
     'thead{ display:table-header-group; } tr{ page-break-inside:avoid; } tr.o-first td{ border-top:2px solid #000; }' +
-    '.sub{ font-size:11px; color:#333; margin-top:1px; } .c{ text-align:center; } .r{ text-align:right; white-space:nowrap; } .code{ font-family:Arial,sans-serif; font-size:11.5px; word-break:break-all; } .note{ font-size:11.5px; }' +
+    '.sub2{ font-size:10.5px; line-height:1.35; } .sub{ font-size:11px; color:#333; margin-top:1px; } .c{ text-align:center; } .r{ text-align:right; white-space:nowrap; } .code{ font-family:Arial,sans-serif; font-size:11.5px; word-break:break-all; } .note{ font-size:11.5px; }' +
     'tr.cx td{ color:#777; text-decoration:line-through; } tr.cx td[rowspan]{ text-decoration:none; }' +
     '.sign{ display:flex; gap:30px; margin-top:14px; font-size:13px; } .sign div{ flex:1; border-bottom:1px solid #000; padding-bottom:16px; } .sign div:last-child{ flex:0 0 auto; border:none; color:#444; }' +
     '.btn{ margin:8px 0; padding:8px 16px; font-size:15px; } @media print{ .btn{ display:none; } }' +
@@ -10803,6 +10834,11 @@ function printDailyOrders(){
 ['dlyBasis','dlyFrom','dlyTo','dlyNoCancel'].forEach(id=> document.getElementById(id).addEventListener('change', renderDailyPreview));
 try{ const o = localStorage.getItem('dlyOrient'); if(o) document.getElementById('dlyOrient').value = o; }catch(e){}
 document.getElementById('dlyPrint').onclick = printDailyOrders;
+document.querySelector('[data-dly-ship]').onclick = ()=>{
+  document.getElementById('dlyBasis').value = 'shipped';
+  document.getElementById('dlyFrom').value = todayStr(); document.getElementById('dlyTo').value = todayStr();
+  renderDailyPreview();
+};
 document.querySelectorAll('[data-dly]').forEach(b=> b.onclick = ()=>{
   const t = new Date(); let a = new Date(t), e = new Date(t);
   if(b.dataset.dly === 'yesterday'){ a.setDate(a.getDate() - 1); e = new Date(a); }
