@@ -907,6 +907,18 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   .cust-note-box b{color:var(--ink);}
   .cl-note{padding:6px 10px; border-radius:8px; border:1.5px solid var(--line); background:var(--panel-raised); color:var(--ink-dim); font-size:13px; cursor:pointer; text-align:left;}
   .cl-note.on{border-color:var(--amber); color:var(--amber); background:rgba(240,173,40,0.12);}
+  .ho-country-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; margin-bottom:10px;}
+  .ho-country{border:1.5px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--panel-raised); font-size:14px; line-height:1.6;}
+  .ho-country > b{display:block; color:var(--teal); font-size:15px; margin-bottom:2px;}
+  .ho-country span{color:var(--ink-dim);}
+  .dly-row{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:8px;}
+  .dly-row label{flex:1 1 180px; display:flex; flex-direction:column; gap:4px; font-size:14px; color:var(--ink-dim);}
+  .dly-row select, .dly-row input{font-size:16px; padding:9px 10px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);}
+  .dly-quick{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;}
+  .dly-quick button{padding:7px 14px; border-radius:20px; border:1.5px solid var(--line); background:var(--panel-raised); color:var(--ink); font-size:14px; cursor:pointer;}
+  .dly-cb{display:flex; align-items:center; gap:6px; font-size:14px; color:var(--ink-dim); margin-bottom:8px;}
+  .dly-sum{font-size:16px; margin:6px 0; } .dly-sum b{color:var(--teal);}
+  .dly-day{font-size:14px; padding:5px 0; border-bottom:1px dashed var(--line); line-height:1.5;}
   .ld-need{font-size:15px; font-weight:700; color:var(--amber); line-height:1.6;}
   .ld-repick{margin-left:6px; padding:2px 8px; border-radius:6px; border:1px solid var(--line); background:var(--panel-raised); color:var(--ink-dim); cursor:pointer; font-size:12.5px;}
   .cb-ld-note{margin:4px 0 6px; padding:6px 9px; border-radius:8px; background:rgba(240,173,40,0.14); color:var(--amber); font-weight:700; font-size:14px;}
@@ -1377,6 +1389,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       <button type="button" class="i18n report-tab" data-report-tab="additiveLogbook">📒 添加物紀錄簿</button>
       <button type="button" class="report-tab" data-report-tab="customers">👥 客戶清單</button>
       <button type="button" class="report-tab" data-report-tab="orderSheets">🖨 聯繫單</button>
+      <button type="button" class="report-tab" data-report-tab="daily">📅 每日訂單</button>
       <button type="button" class="i18n report-tab" data-report-tab="backup">💾 備份</button>
     </div>
 
@@ -1530,6 +1543,26 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       <button type="button" id="doneSheetBtn" class="bl-btn" style="border-color:var(--green); color:var(--green); background:rgba(46,204,113,0.10); font-size:17px; padding:12px;">🖨 選訂單、選品項印聯繫單</button>
       <input type="text" id="rosSearch" placeholder="🔍 用客戶、訂單編號、品名搜尋" autocomplete="off" style="width:100%; margin:6px 0 8px; font-size:16px;">
       <div id="rosList"></div>
+    </div>
+
+    <div class="report-tab-panel" id="reportPanelDaily" style="display:none;">
+      <div class="report-section-title" style="margin-top:0;">📅 每日訂單表（列印存檔）</div>
+      <div style="font-size:14.5px; color:var(--ink-dim); line-height:1.7; margin-bottom:10px;">選日期，印出那一天的所有訂單。可以選好幾天，一天一頁。列印視窗裡「目的地」選「另存為 PDF」就能存成電子檔。已封存的舊訂單也會印出來。</div>
+      <div class="dly-row">
+        <label>看哪一種日期
+          <select id="dlyBasis"><option value="created">下單日（打訂單的日期）</option><option value="shipped">出貨日（實際出貨）</option><option value="due">預計出貨日</option></select>
+        </label>
+      </div>
+      <div class="dly-row">
+        <label>從<input type="date" id="dlyFrom"></label>
+        <label>到<input type="date" id="dlyTo"></label>
+      </div>
+      <div class="dly-quick">
+        <button type="button" data-dly="today">今天</button><button type="button" data-dly="yesterday">昨天</button><button type="button" data-dly="week">這週</button><button type="button" data-dly="month">這個月</button>
+      </div>
+      <label class="dly-cb"><input type="checkbox" id="dlyNoCancel" checked> 不印已取消的品項</label>
+      <div id="dlyPreview"></div>
+      <button type="button" id="dlyPrint" class="bl-btn" style="border-color:var(--green); color:var(--green); background:rgba(46,204,113,0.10); font-size:17px; padding:12px; margin-top:8px;">🖨 列印每日訂單表</button>
     </div>
 
     <div class="report-tab-panel" id="reportPanelCustomers" style="display:none;">
@@ -1989,10 +2022,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
         <div id="sgHalalTriad" class="halal-triad">清真三要素（綁定）：<b>品名、製造商、產地</b> 三個都要填，存檔後會鎖定。<br>同一種原料換了製造商或產地，就要另建一個清真料號。</div>
         <label class="halal-sub"><input type="checkbox" id="sgHalalHasCert"> 這個品項有清真證書（要追蹤到期日）</label>
         <div id="sgHalalCertFields" style="display:none; margin-top:8px;">
-        <div class="row2">
-          <div class="field"><label>清真認證機構 <span style="color:var(--red);">*</span></label><input type="text" id="sgHalalBody" list="halalBodySuggestions" placeholder="例如 台灣清真產業品質保證推廣協會" autocomplete="off"></div>
-          <div class="field"><label>清真證書到期日 <span style="color:var(--red);">*</span></label><input type="date" id="sgHalalExp"></div>
-        </div>
+        <div class="row2"><div class="field"><label>認證國家 <span style="color:var(--red);">*</span></label><select id="sgHalalCountry" class="halal-country"></select></div><div class="field"><label>清真認證機構 <span style="color:var(--red);">*</span></label><input type="text" id="sgHalalBody" list="sgHalalBodyList" placeholder="先選國家，再從清單選" autocomplete="off"><datalist id="sgHalalBodyList"></datalist></div></div><div class="field" id="sgHalalExpWrap"><label>清真證書到期日 <span style="color:var(--red);">*</span></label><input type="date" id="sgHalalExp"></div><label class="halal-sub" id="sgHalalNoExpLbl"><input type="checkbox" id="sgHalalNoExp"> 這張證書<b>沒有到期日</b>（例如印尼 BPJPH 新制證書：成分、製程沒變就一直有效）</label>
         </div>
       </div>
       <button type="button" class="split-btn" id="sgHalalClone" style="display:none; margin-top:8px; width:100%;">🕌 另建一個「清真版」料號（庫存分開，不會混用）</button>
@@ -2196,10 +2226,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
         <div class="field"><label>清真料號（跟上面的一般料號是同一個品項、同一份庫存）</label><input type="text" id="fgHalalCode" placeholder="例如 HTBR-001" autocomplete="off"></div>
         <label class="halal-sub"><input type="checkbox" id="fgHalalHasCert"> 這個品項有清真證書（要追蹤到期日）</label>
         <div id="fgHalalCertFields" style="display:none; margin-top:8px;">
-        <div class="row2">
-          <div class="field"><label>清真認證機構 <span style="color:var(--red);">*</span></label><input type="text" id="fgHalalBody" list="halalBodySuggestions" placeholder="例如 台灣清真產業品質保證推廣協會" autocomplete="off"></div>
-          <div class="field"><label>清真證書到期日 <span style="color:var(--red);">*</span></label><input type="date" id="fgHalalExp"></div>
-        </div>
+        <div class="row2"><div class="field"><label>認證國家 <span style="color:var(--red);">*</span></label><select id="fgHalalCountry" class="halal-country"></select></div><div class="field"><label>清真認證機構 <span style="color:var(--red);">*</span></label><input type="text" id="fgHalalBody" list="fgHalalBodyList" placeholder="先選國家，再從清單選" autocomplete="off"><datalist id="fgHalalBodyList"></datalist></div></div><div class="field" id="fgHalalExpWrap"><label>清真證書到期日 <span style="color:var(--red);">*</span></label><input type="date" id="fgHalalExp"></div><label class="halal-sub" id="fgHalalNoExpLbl"><input type="checkbox" id="fgHalalNoExp"> 這張證書<b>沒有到期日</b>（例如印尼 BPJPH 新制證書：成分、製程沒變就一直有效）</label>
         </div>
       </div>
     </div>
@@ -2332,6 +2359,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
         <option value="code">依一般料號</option>
         <option value="name">依名稱</option>
         <option value="exp">依證書到期日（快到期的在前）</option>
+        <option value="body">依認證國家／機構</option>
       </select>
     </div>
     <div id="hoBody"></div>
@@ -2481,10 +2509,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
         <div id="mfHalalTriad" class="halal-triad">清真三要素（綁定）：<b>品名、製造商、產地</b> 三個都要填，存檔後會鎖定。<br>同一種原料換了製造商或產地，就要另建一個清真料號。</div>
         <label class="halal-sub"><input type="checkbox" id="mfHalalHasCert"> 這個品項有清真證書（要追蹤到期日）（農產品例如胡椒粒、花椒粒不需要證書，不用勾）</label>
         <div id="mfHalalCertFields" style="display:none; margin-top:8px;">
-        <div class="row2">
-          <div class="field"><label>清真認證機構 <span style="color:var(--red);">*</span></label><input type="text" id="mfHalalBody" list="halalBodySuggestions" placeholder="例如 台灣清真產業品質保證推廣協會" autocomplete="off"></div>
-          <div class="field"><label>清真證書到期日 <span style="color:var(--red);">*</span></label><input type="date" id="mfHalalExp"></div>
-        </div>
+        <div class="row2"><div class="field"><label>認證國家 <span style="color:var(--red);">*</span></label><select id="mfHalalCountry" class="halal-country"></select></div><div class="field"><label>清真認證機構 <span style="color:var(--red);">*</span></label><input type="text" id="mfHalalBody" list="mfHalalBodyList" placeholder="先選國家，再從清單選" autocomplete="off"><datalist id="mfHalalBodyList"></datalist></div></div><div class="field" id="mfHalalExpWrap"><label>清真證書到期日 <span style="color:var(--red);">*</span></label><input type="date" id="mfHalalExp"></div><label class="halal-sub" id="mfHalalNoExpLbl"><input type="checkbox" id="mfHalalNoExp"> 這張證書<b>沒有到期日</b>（例如印尼 BPJPH 新制證書：成分、製程沒變就一直有效）</label>
         </div>
       </div>
       <button type="button" class="split-btn" id="mfHalalClone" style="display:none; margin-top:8px; width:100%;">🕌 另建一個「清真版」料號（庫存分開，不會混用）</button>
@@ -3115,7 +3140,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.17-1';
+const APP_VERSION = '2026.12.18-1';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -10647,6 +10672,7 @@ const reportOverlay = document.getElementById('reportOverlay');
 const REPORT_PANELS = {
   alerts: 'reportPanelAlerts',
   orderSheets: 'reportPanelOrderSheets',
+  daily: 'reportPanelDaily',
   customers: 'reportPanelCustomers',
   coaPending: 'reportPanelCoaPending',
   progress: 'reportPanelProgress',
@@ -10666,7 +10692,114 @@ function switchReportTab(key){
   if(key === 'additiveLogbook') renderAdditiveLogbook();
   if(key === 'customers') renderCustomerList();
   if(key === 'orderSheets') renderReportOrderSheets();
+  if(key === 'daily'){ if(!document.getElementById('dlyFrom').value){ document.getElementById('dlyFrom').value = todayStr(); document.getElementById('dlyTo').value = todayStr(); } renderDailyPreview(); }
 }
+// ---- 📅 每日訂單表 ----
+function ymdLocal(d){ if(!d || isNaN(d)) return ''; const p = (n)=> String(n).padStart(2,'0'); return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()); }
+function itemShipDay(it){
+  if(it.actualShipDate) return String(it.actualShipDate).replace(/\//g,'-').slice(0,10);
+  const t = it.shippedAt || it.qcAt; return t ? ymdLocal(new Date(t)) : '';
+}
+function dailyRange(){
+  let a = document.getElementById('dlyFrom').value || todayStr(), b = document.getElementById('dlyTo').value || a;
+  if(b < a){ const t = a; a = b; b = t; }
+  return [a, b];
+}
+// 回傳 [{ day, rows:[{order, item}] }]
+function dailyData(){
+  const basis = document.getElementById('dlyBasis').value;
+  const noCancel = document.getElementById('dlyNoCancel').checked;
+  const [a, b] = dailyRange();
+  const map = new Map();
+  historyOrders().forEach(o=>{
+    const cday = ymdLocal(orderCreatedDate(o));
+    (o.items || []).forEach(it=>{
+      if(it.deleted) return;
+      if(noCancel && it.status === 'cancelled') return;
+      const day = basis === 'created' ? cday : basis === 'shipped' ? (OS_DONE.includes(it.status) ? itemShipDay(it) : '') : String(it.due || '').slice(0,10);
+      if(!day || day < a || day > b) return;
+      if(!map.has(day)) map.set(day, []);
+      map.get(day).push({ order:o, item:it });
+    });
+  });
+  return Array.from(map.keys()).sort().map(day=>{
+    const rows = map.get(day);
+    rows.sort((x, y)=> (orderCreatedDate(x.order) || 0) - (orderCreatedDate(y.order) || 0) || String(x.order.orderNo||'').localeCompare(String(y.order.orderNo||'')) || (x.order.items.indexOf(x.item) - y.order.items.indexOf(y.item)));
+    return { day, rows };
+  });
+}
+function renderDailyPreview(){
+  const el = document.getElementById('dlyPreview'); if(!el) return;
+  const d = dailyData();
+  const [a, b] = dailyRange();
+  const nOrders = new Set(d.flatMap(x=> x.rows.map(r=> r.order.id))).size, nItems = d.reduce((s, x)=> s + x.rows.length, 0);
+  el.innerHTML = '<div class="dly-sum">' + a.replace(/-/g,'/') + (a !== b ? ' ～ ' + b.replace(/-/g,'/') : '') + '：<b>' + nOrders + '</b> 張訂單、<b>' + nItems + '</b> 個品項' + (d.length > 1 ? '（' + d.length + ' 天，一天一頁）' : '') + '</div>' +
+    (d.length ? d.slice(0, 7).map(x=> '<div class="dly-day"><b>' + x.day.replace(/-/g,'/') + '</b>　' + new Set(x.rows.map(r=> r.order.id)).size + ' 張單：' +
+      escapeHtml(Array.from(new Set(x.rows.map(r=> r.order.customer || ''))).slice(0, 8).join('、')) + (new Set(x.rows.map(r=> r.order.customer)).size > 8 ? '…' : '') + '</div>').join('') + (d.length > 7 ? '<div class="dly-day">…還有 ' + (d.length - 7) + ' 天</div>' : '')
+      : '<div class="dly-day" style="color:var(--ink-dim);">這段期間沒有訂單</div>');
+  const btn = document.getElementById('dlyPrint'); btn.disabled = !nItems;
+}
+function printDailyOrders(){
+  const d = dailyData(); if(!d.length){ showToast('這段期間沒有訂單'); return; }
+  const basis = document.getElementById('dlyBasis').value;
+  const basisText = { created:'下單日', shipped:'出貨日', due:'預計出貨日' }[basis];
+  const esc = escapeHtml;
+  const wk = '日一二三四五六';
+  const sd = (s)=> s ? String(s).slice(5,10).replace('-','/') : '';
+  const pages = d.map(x=>{
+    const dt = new Date(x.day + 'T00:00:00');
+    const orderIds = []; x.rows.forEach(r=>{ if(!orderIds.includes(r.order.id)) orderIds.push(r.order.id); });
+    let body = '', lastOid = null, n = 0;
+    x.rows.forEach(r=>{
+      const o = r.order, it = r.item, first = o.id !== lastOid; lastOid = o.id; if(first) n++;
+      const span = first ? x.rows.filter(y=> y.order.id === o.id).length : 0;
+      const ct = orderCreatedDate(o);
+      const st = it.status === 'cancelled' ? '已取消' : (STATUS_LABEL[it.status] || '');
+      const shipd = OS_DONE.includes(it.status) ? itemShipDay(it) : '';
+      body += '<tr class="' + (first ? 'o-first' : '') + (it.status === 'cancelled' ? ' cx' : '') + '">' +
+        (first ? '<td rowspan="' + span + '" class="c">' + n + '</td><td rowspan="' + span + '"><b>' + esc(o.customer || '') + '</b><div class="sub">' + esc(o.orderNo || '') + (ct ? '　' + (ct.getMonth()+1) + '/' + ct.getDate() + ' ' + String(ct.getHours()).padStart(2,'0') + ':' + String(ct.getMinutes()).padStart(2,'0') : '') + '</div><div class="sub">填寫：' + esc(it.filledBy || '') + '</div></td>' : '') +
+        '<td class="code">' + esc(itemCodeText(it) || '') + '</td>' +
+        '<td><b>' + esc(it.product || '') + '</b>' + (it.spec ? '<div class="sub">' + esc(it.spec) + '</div>' : '') + '</td>' +
+        '<td class="r"><b>' + esc(qtyWithUnit(it.qty, it)) + '</b>' + (hasShipQtyDiff(it) ? '<div class="sub">實際出貨 ' + esc(String(shipQtyOf(it))) + '</div>' : '') + '</td>' +
+        '<td class="c">' + esc(sd(it.due)) + '</td>' +
+        '<td class="c">' + esc(it.coa || '') + '</td>' +
+        '<td>' + esc(it.productBatchNo || '') + '</td>' +
+        '<td class="note">' + esc(it.note || '') + (it.needsIrradiation ? '<div class="sub">☢ 照射滅菌</div>' : '') + '</td>' +
+        '<td class="c">' + esc(st) + (shipd ? '<div class="sub">出貨 ' + esc(sd(shipd)) + '</div>' : '') + '</td></tr>';
+    });
+    return '<section class="pg"><div class="hd"><div><div class="co">佳輝香料</div><h1>每日訂單表</h1></div>' +
+      '<div class="hd-r"><div class="day">' + x.day.replace(/-/g,'/') + '（' + wk[dt.getDay()] + '）</div><div class="sub">依' + basisText + '　共 ' + orderIds.length + ' 張訂單、' + x.rows.length + ' 個品項</div></div></div>' +
+      '<table><colgroup><col style="width:3%"><col style="width:15%"><col style="width:9%"><col style="width:18%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:8%"></colgroup><thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>數量</th><th>預計出貨</th><th>COA</th><th>批號</th><th>備註</th><th>目前狀態</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="sign"><div>製表：</div><div>主管確認：</div><div>列印時間：' + (function(){ const n = new Date(); return ymdLocal(n).replace(/-/g,'/') + ' ' + String(n.getHours()).padStart(2,'0') + ':' + String(n.getMinutes()).padStart(2,'0'); })() + '</div></div></section>';
+  });
+  const [a, b] = dailyRange();
+  const html = '<!doctype html><html><head><meta charset="utf-8"><title>每日訂單表 ' + a + (a !== b ? '～' + b : '') + '</title><style>' +
+    '@page{ size:A4 landscape; margin:9mm; } body{ font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
+    '.pg{ page-break-after:always; break-after:page; } .pg:last-child{ page-break-after:auto; break-after:auto; }' +
+    '.hd{ display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2.5px solid #000; padding-bottom:5px; margin-bottom:8px; }' +
+    '.co{ font-size:13px; letter-spacing:2px; } h1{ font-size:22px; margin:0; letter-spacing:3px; } .hd-r{ text-align:right; } .day{ font-size:22px; font-weight:900; }' +
+    'table{ width:calc(100% - 2px); border-collapse:collapse; font-size:12.5px; table-layout:fixed; } th,td{ border:1px solid #000; padding:4px 5px; vertical-align:top; word-break:break-word; } th{ background:#e6e6e6; font-size:12px; }' +
+    'thead{ display:table-header-group; } tr{ page-break-inside:avoid; } tr.o-first td{ border-top:2px solid #000; }' +
+    '.sub{ font-size:11px; color:#333; margin-top:1px; } .c{ text-align:center; } .r{ text-align:right; white-space:nowrap; } .code{ font-family:Arial,sans-serif; font-size:11.5px; word-break:break-all; } .note{ font-size:11.5px; }' +
+    'tr.cx td{ color:#777; text-decoration:line-through; } tr.cx td[rowspan]{ text-decoration:none; }' +
+    '.sign{ display:flex; gap:30px; margin-top:14px; font-size:13px; } .sign div{ flex:1; border-bottom:1px solid #000; padding-bottom:16px; } .sign div:last-child{ flex:0 0 auto; border:none; color:#444; }' +
+    '.btn{ margin:8px 0; padding:8px 16px; font-size:15px; } @media print{ .btn{ display:none; } }' +
+    '</style></head><body><button class="btn" onclick="window.print()">🖨 列印／另存 PDF</button>' + pages.join('') +
+    '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 300); };<\/script></body></html>';
+  const w = window.open('', '_blank');
+  if(!w){ showToast('瀏覽器擋住了列印視窗，請允許彈出視窗後再試一次'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+['dlyBasis','dlyFrom','dlyTo','dlyNoCancel'].forEach(id=> document.getElementById(id).addEventListener('change', renderDailyPreview));
+document.getElementById('dlyPrint').onclick = printDailyOrders;
+document.querySelectorAll('[data-dly]').forEach(b=> b.onclick = ()=>{
+  const t = new Date(); let a = new Date(t), e = new Date(t);
+  if(b.dataset.dly === 'yesterday'){ a.setDate(a.getDate() - 1); e = new Date(a); }
+  else if(b.dataset.dly === 'week'){ a.setDate(a.getDate() - ((a.getDay() + 6) % 7)); }
+  else if(b.dataset.dly === 'month'){ a.setDate(1); }
+  document.getElementById('dlyFrom').value = ymdLocal(a); document.getElementById('dlyTo').value = ymdLocal(e);
+  renderDailyPreview();
+});
 // 統計報表 →「🖨 聯繫單」：最近已完成的訂單，一鍵印
 function renderReportOrderSheets(){
   const el = document.getElementById('rosList'); if(!el) return;
@@ -12502,9 +12635,11 @@ function buildBulkImportPlan(wb){
     const row = a.srcRow; if(!row) return;
     const halal = bulkRowIsHalal(row);
     if(!halal) return;
-    const exp = bulkDate(bulkCell(row,'清真證書到期日'));
+    const expCell = String(bulkCell(row,'清真證書到期日') || '').trim();
+    const noExp = /^(無|沒有|永久|無到期日|無期限|不限)$/.test(expCell);
+    const exp = noExp ? '' : bulkDate(bulkCell(row,'清真證書到期日'));
     const body = String(bulkCell(row,'清真認證機構')||'');
-    Object.assign(a.record, { halal:true, halalHasCert: !!(body || exp), halalBody: body, halalExpDate: exp || '' });
+    Object.assign(a.record, { halal:true, halalHasCert: !!(body || exp || noExp), halalBody: body, halalCountry: body ? guessHalalCountry(body) : '', halalExpDate: exp || '', halalNoExpiry: noExp });
     a.display = (a.display || '') + ' 🕌';
   }));
   // 清真三要素（品名＋製造商＋產地）沒填完整的，不匯入
@@ -12585,7 +12720,7 @@ document.getElementById('btnDownloadHalalList').onclick = ()=>{
     '名稱': k.kind === 'finished' ? (x.product || '') + (x.spec ? '（' + x.spec + '）' : '') : (x.name || ''),
     '製造商': k.kind === 'finished' ? '（成品不用填）' : (x.manufacturer || ''), '產地': k.kind === 'finished' ? '（成品不用填）' : (x.origin || ''),
     '清真(是/否)': isHalal(x) ? '是' : '', '清真料號': isHalal(x) ? (x.halalCode || '') : '',
-    '清真認證機構': x.halalBody || '', '清真證書到期日': x.halalExpDate ? x.halalExpDate.replace(/-/g,'/') : '',
+    '清真認證機構': x.halalBody || '', '清真證書到期日': x.halalNoExpiry ? '無' : (x.halalExpDate ? x.halalExpDate.replace(/-/g,'/') : ''),
     '系統代碼(請勿修改)': k.kind + ':' + x.id
   })));
   const wb = XLSX.utils.book_new();
@@ -12594,7 +12729,7 @@ document.getElementById('btnDownloadHalalList').onclick = ()=>{
     ['1. 要設成清真的品項：「清真(是/否)」填「是」。不是清真的留空。'],
     ['2. 清真三要素：清真的原料、添加物、包材、半成品一定要有「製造商」和「產地」；已經是清真的品項，三要素已綁定不能在這裡修改。'],
     ['3. 清真料號可以自己填（例如 HTBR-001）；留空會自動編下一個 HTB 號碼。不能跟一般料號或別的品項重複。'],
-    ['4. 有清真證書的才填「清真認證機構、清真證書到期日」（兩欄要一起填）；農產品沒有證書就留空。'],
+    ['4. 有清真證書的才填「清真認證機構、清真證書到期日」（兩欄要一起填）；證書沒有到期日（例如印尼 BPJPH）到期日填「無」；農產品沒有證書就留空。'],
     ['5. 「名稱」「一般料號」「系統代碼」不會被更新，請不要改「系統代碼」，也不要刪列以外的欄位。']
   ]);
   guide['!cols'] = [{ wch: 100 }];
@@ -12631,7 +12766,8 @@ function buildHalalBulkPlan(wb){
     let hc = String(bulkCell(row,'清真料號') || '').trim();
     const body = String(bulkCell(row,'清真認證機構') || '').trim();
     const expRaw = bulkCell(row,'清真證書到期日');
-    const exp = bulkDate(expRaw);
+    const noExp = /^(無|沒有|永久|無到期日|無期限|不限)$/.test(String(expRaw || '').trim());
+    const exp = noExp ? '' : bulkDate(expRaw);
     if(!wantHalal){
       if(!isHalal(x)){ plan.unchanged++; return; }
       const usedBy = halalRecipesUsing(kind === 'finished' ? 'finished' : kind, x.id);
@@ -12640,7 +12776,7 @@ function buildHalalBulkPlan(wb){
       return;
     }
     if(exp === null){ err('清真證書到期日看不懂'); return; }
-    if((body && !exp) || (!body && exp)){ err('清真認證機構和到期日要一起填（沒有證書就兩欄都留空）'); return; }
+    if((body && !exp && !noExp) || (!body && (exp || noExp))){ err('清真認證機構和到期日要一起填（證書沒有到期日就填「無」；沒有證書就兩欄都留空）'); return; }
     if(kind !== 'finished'){
       if(!manufacturer || !origin){ err('清真要有「製造商」和「產地」（清真三要素）'); return; }
       if(isHalal(x) && ((x.manufacturer||'') !== manufacturer || normalizeOrigin(x.origin) !== origin)){ err('已經是清真，三要素（品名／製造商／產地）已綁定不能改：' + halalTriadText(x)); return; }
@@ -12663,11 +12799,11 @@ function buildHalalBulkPlan(wb){
       hc = prefix + String(max + 1).padStart(3, '0');
     }
     used[kind].add(hc.toLowerCase());
-    const change = { halal:true, halalCode: hc, halalHasCert: !!body, halalBody: body, halalExpDate: exp || '' };
+    const change = { halal:true, halalCode: hc, halalHasCert: !!body, halalBody: body, halalCountry: body ? (x.halalBody === body && x.halalCountry ? x.halalCountry : guessHalalCountry(body)) : '', halalExpDate: exp || '', halalNoExpiry: !!(body && noExp) };
     if(kind !== 'finished'){ change.manufacturer = manufacturer; change.origin = origin; }
-    const same = isHalal(x) && (x.halalCode||'') === hc && (x.halalBody||'') === body && (x.halalExpDate||'') === (exp||'') && (kind === 'finished' || ((x.manufacturer||'') === manufacturer && (x.origin||'') === origin));
+    const same = isHalal(x) && (x.halalCode||'') === hc && (x.halalBody||'') === body && (x.halalExpDate||'') === (exp||'') && !!x.halalNoExpiry === !!(body && noExp) && (kind === 'finished' || ((x.manufacturer||'') === manufacturer && (x.origin||'') === origin));
     if(same){ plan.unchanged++; return; }
-    plan.updates.push({ kind, x, rowNo, change, desc: (isHalal(x) ? '更新清真資料' : '設為清真') + '　清真料號 ' + hc + (kind !== 'finished' ? '　' + manufacturer + '／' + origin : '') + (body ? '　證書到期 ' + (exp||'') : '　不需證書') });
+    plan.updates.push({ kind, x, rowNo, change, desc: (isHalal(x) ? '更新清真資料' : '設為清真') + '　清真料號 ' + hc + (kind !== 'finished' ? '　' + manufacturer + '／' + origin : '') + (body ? (noExp ? '　證書無到期日' : '　證書到期 ' + (exp||'')) : '　不需證書') });
   });
   return plan;
 }
@@ -13303,11 +13439,45 @@ function suggestNextMaterialCode(){ return suggestNextCode('material'); }
 
 // ================= 清真管理 =================
 // 清真是「料號」層級的屬性：同一種原料若有清真與非清真兩種來源，請建成兩個料號，庫存分開
+// 清真認證機構：依國家分開
+const HALAL_BODIES = [
+  { c:'台灣', list:['台灣清真產業品質保證推廣協會（THIDA）','中國回教協會（CMA）'] },
+  { c:'印尼', list:['BPJPH（印尼清真產品保證局）','MUI（印尼伊斯蘭教士理事會，舊制證書）'] },
+  { c:'馬來西亞', list:['JAKIM（馬來西亞伊斯蘭發展局）'] },
+  { c:'新加坡', list:['MUIS（新加坡伊斯蘭教理事會）'] },
+  { c:'泰國', list:['CICOT（泰國伊斯蘭中央委員會）'] },
+  { c:'越南', list:['HCA（越南清真認證機構）'] },
+  { c:'印度', list:['Jamiat Ulama-i-Hind Halal Trust','Halal India'] },
+  { c:'中國', list:[] },
+  { c:'阿聯', list:['ESMA／MoIAT（阿聯）'] },
+  { c:'沙烏地阿拉伯', list:['SFDA（沙烏地食品藥物管理局）'] },
+  { c:'土耳其', list:['GIMDES','HAK（土耳其清真認證局）'] },
+  { c:'美國', list:['IFANCA','ISNA Halal Certification'] },
+  { c:'澳洲', list:['AFIC（澳洲伊斯蘭理事會聯盟）'] },
+  { c:'其他', list:[] }
+];
+// 舊資料沒有填國家：從機構名稱猜
+function guessHalalCountry(body){
+  const b = String(body || '');
+  if(!b) return '';
+  for(const g of HALAL_BODIES){ if(g.list.some(n=> n === b)) return g.c; }
+  const rules = [[/THIDA|台灣|臺灣|CMA|中國回教/i,'台灣'],[/BPJPH|MUI|印尼|indonesia/i,'印尼'],[/JAKIM|馬來|malaysia/i,'馬來西亞'],[/MUIS|新加坡|singapore/i,'新加坡'],[/CICOT|泰國|thai/i,'泰國'],[/越南|vietnam/i,'越南'],[/india|印度|jamiat/i,'印度'],[/ESMA|MoIAT|阿聯|UAE|emirates/i,'阿聯'],[/SFDA|沙烏地|saudi/i,'沙烏地阿拉伯'],[/GIMDES|土耳其|turk/i,'土耳其'],[/IFANCA|ISNA|美國|USA/i,'美國'],[/AFIC|澳洲|austral/i,'澳洲'],[/中國|china/i,'中國']];
+  for(const [re, c] of rules){ if(re.test(b)) return c; }
+  return '其他';
+}
+function halalCountryOf(x){ return (x && (x.halalCountry || guessHalalCountry(x.halalBody))) || ''; }
+// 這個國家可以選的機構：預設清單＋系統裡用過的
+function halalBodiesFor(country){
+  const set = new Set(((HALAL_BODIES.find(g=> g.c === country) || {}).list) || []);
+  [materials, additives, packagings, semiGoods, finishedGoods].forEach(l=> (l || []).forEach(x=>{ if(x && x.halalBody && halalCountryOf(x) === country) set.add(x.halalBody); }));
+  return Array.from(set);
+}
 function isHalal(x){ return !!(x && x.halal); }
 function halalHasCert(x){ return !!(x && (x.halalHasCert !== undefined ? x.halalHasCert : (x.halalExpDate || x.halalBody))); }
 function halalStatus(x){
   if(!isHalal(x)) return null;
   if(!halalHasCert(x)) return { level:'nocert', text:'不需證書', color:'var(--green)' };
+  if(x.halalNoExpiry) return { level:'noexp', text:'證書無到期日', color:'var(--green)' };
   if(!x.halalExpDate) return { level:'missing', text:'沒填清真證書到期日', color:'var(--orange)' };
   const days = Math.round((new Date(x.halalExpDate + 'T00:00:00') - new Date(todayStr() + 'T00:00:00')) / 86400000);
   if(days < 0) return { level:'expired', days, text:'清真證書已過期 ' + (-days) + ' 天', color:'var(--red)' };
@@ -13319,7 +13489,7 @@ function halalInfoLine(x){
   if(!hs) return '';
   const warn = hs.level === 'expired' || hs.level === 'soon' || hs.level === 'missing';
   return '<span style="color:var(--green); font-weight:800;">🕌 清真</span>' +
-    (x.halalBody ? '　' + escapeHtml(x.halalBody) : '') +
+    (x.halalBody ? '　' + (halalCountryOf(x) ? '〔' + escapeHtml(halalCountryOf(x)) + '〕' : '') + escapeHtml(x.halalBody) : '') +
     '　<span style="font-weight:800; color:' + hs.color + ';">' + (warn ? '⚠ ' : '') + hs.text + '</span>';
 }
 // 清真三要素：品名＋製造商＋產地（綁定）
@@ -13370,6 +13540,31 @@ function setupHalalBox(p){
   });
   const hc = document.getElementById(p + 'HalalHasCert');
   hc.addEventListener('change', ()=>{ document.getElementById(p + 'HalalCertFields').style.display = hc.checked ? '' : 'none'; });
+  const cs = document.getElementById(p + 'HalalCountry');
+  if(cs){
+    cs.innerHTML = '<option value="">－ 選國家 －</option>' + HALAL_BODIES.map(g=> '<option value="' + g.c + '">' + g.c + '</option>').join('');
+    cs.addEventListener('change', ()=>{
+      refreshHalalBodyList(p);
+      const body = document.getElementById(p + 'HalalBody');
+      const opts = halalBodiesFor(cs.value);
+      if(body.value && !opts.includes(body.value) && guessHalalCountry(body.value) !== cs.value) body.value = '';
+      if(!body.value && opts.length === 1) body.value = opts[0];
+      if(cs.value === '印尼' && !document.getElementById(p + 'HalalExp').value) showToast('印尼 BPJPH 新制證書沒有到期日，請勾「沒有到期日」');
+    });
+  }
+  const ne = document.getElementById(p + 'HalalNoExp');
+  if(ne) ne.addEventListener('change', ()=> syncHalalNoExp(p));
+  const bd = document.getElementById(p + 'HalalBody');
+  if(bd) bd.addEventListener('change', ()=>{ if(cs && !cs.value && bd.value){ cs.value = guessHalalCountry(bd.value); refreshHalalBodyList(p); } });
+}
+function refreshHalalBodyList(p){
+  const cs = document.getElementById(p + 'HalalCountry'), dl = document.getElementById(p + 'HalalBodyList');
+  if(!dl) return;
+  dl.innerHTML = halalBodiesFor(cs ? cs.value : '').map(n=> '<option value="' + escapeHtml(n) + '">').join('');
+}
+function syncHalalNoExp(p){
+  const ne = document.getElementById(p + 'HalalNoExp'), w = document.getElementById(p + 'HalalExpWrap');
+  if(ne && w){ w.style.display = ne.checked ? 'none' : ''; if(ne.checked) document.getElementById(p + 'HalalExp').value = ''; }
 }
 ['mf','sg','fg'].forEach(setupHalalBox);
 function fillHalalBox(p, x, allowClone){
@@ -13382,6 +13577,8 @@ function fillHalalBox(p, x, allowClone){
   document.getElementById(p + 'HalalCertFields').style.display = hasCert ? '' : 'none';
   document.getElementById(p + 'HalalBody').value = (x && x.halalBody) || '';
   document.getElementById(p + 'HalalExp').value = (x && x.halalExpDate) || '';
+  { const cs = document.getElementById(p + 'HalalCountry'); if(cs) cs.value = (x && x.halalBody) ? halalCountryOf(x) : ''; refreshHalalBodyList(p);
+    const ne = document.getElementById(p + 'HalalNoExp'); if(ne) ne.checked = !!(x && x.halalNoExpiry); syncHalalNoExp(p); }
   document.getElementById(p + 'HalalCode').value = (x && x.halalCode) || '';
   const c = document.getElementById(p + 'HalalClone');
   if(c){
@@ -13395,11 +13592,14 @@ function readHalalBox(p){
   const halal = document.getElementById(p + 'Halal').checked;
   const hasCert = halal && document.getElementById(p + 'HalalHasCert').checked;
   const body = document.getElementById(p + 'HalalBody').value.trim();
-  const exp = document.getElementById(p + 'HalalExp').value;
+  const noExp = !!(document.getElementById(p + 'HalalNoExp') || {}).checked;
+  const exp = noExp ? '' : document.getElementById(p + 'HalalExp').value;
+  const country = (document.getElementById(p + 'HalalCountry') || {}).value || '';
   const missing = [];
+  if(hasCert && !country) missing.push('認證國家');
   if(hasCert && !body) missing.push('清真認證機構');
-  if(hasCert && !exp) missing.push('清真證書到期日');
-  return { missing, data: { halal, halalHasCert: hasCert, halalBody: hasCert ? body : '', halalExpDate: hasCert ? exp : '' } };
+  if(hasCert && !exp && !noExp) missing.push('清真證書到期日（沒有到期日請勾「沒有到期日」）');
+  return { missing, data: { halal, halalHasCert: hasCert, halalCountry: hasCert ? country : '', halalBody: hasCert ? body : '', halalExpDate: hasCert ? exp : '', halalNoExpiry: hasCert && noExp } };
 }
 function halalCodeSuggest(p, halal){
   if(p === 'mf') return suggestNextCode(editingInventoryKind, halal);
@@ -13591,7 +13791,7 @@ function sortHalalItems(items, kind){
   const el = document.getElementById('hoSort');
   const mode = (el && el.value) || 'halalCode';
   const nameOf = (x)=> kind === 'finished' ? (x.product || '') + (x.spec || '') : (x.name || '');
-  const keyOf = (x)=> mode === 'halalCode' ? (x.halalCode || '') : mode === 'code' ? (x.code || '') : mode === 'exp' ? (halalHasCert(x) ? (x.halalExpDate || '') : '') : nameOf(x);
+  const keyOf = (x)=> mode === 'halalCode' ? (x.halalCode || '') : mode === 'code' ? (x.code || '') : mode === 'exp' ? (halalHasCert(x) && !x.halalNoExpiry ? (x.halalExpDate || '') : '') : mode === 'body' ? (halalHasCert(x) ? halalCountryOf(x) + '｜' + (x.halalBody || '') : '') : nameOf(x);
   return items.slice().sort((a, b)=>{
     const ka = keyOf(a), kb = keyOf(b);
     if(!ka && kb) return 1;
@@ -13632,6 +13832,17 @@ function renderHalalOverview(){
     (d.triadMissing.length ? '<br>三要素沒填完整 <b style="color:var(--orange);">' + d.triadMissing.length + '</b> 項' : '') +
     '<br>證書要注意 <b style="color:' + (d.certAlerts.length ? 'var(--red)' : 'var(--green)') + ';">' + d.certAlerts.length + '</b> 項　' +
     '清真配方 ' + d.recipeChecks.length + ' 個，有問題 <b style="color:' + (badRecipes.length ? 'var(--red)' : 'var(--green)') + ';">' + badRecipes.length + '</b> 個</div>';
+  { // 依認證國家／機構分開統計
+    const byC = new Map();
+    d.groups.forEach(g=> g.items.forEach(x=>{ if(!halalHasCert(x)) return; const c = halalCountryOf(x) || '未填國家'; if(!byC.has(c)) byC.set(c, new Map()); const m = byC.get(c); const b = x.halalBody || '未填機構'; m.set(b, (m.get(b) || 0) + 1); }));
+    if(byC.size){
+      const order = HALAL_BODIES.map(g=> g.c);
+      const cs = Array.from(byC.keys()).sort((a, b)=> (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)));
+      html += '<div class="section-label">🌏 依認證國家／機構</div><div class="ho-country-grid">' + cs.map(c=> '<div class="ho-country"><b>' + escapeHtml(c) + '</b>' +
+        Array.from(byC.get(c).entries()).map(([b, n])=> '<div>' + escapeHtml(b) + '　<span>' + n + ' 項</span></div>').join('') + '</div>').join('') + '</div>' +
+        '<div style="font-size:13px; color:var(--ink-dim); margin:-2px 0 8px;">要看某個國家有哪些品項：上面「清單排序」選「依認證國家／機構」。</div>';
+    }
+  }
   if(d.triadMissing.length){
     html += '<div class="section-label" style="color:var(--orange);">⚠ 清真三要素沒填完整（品名／製造商／產地）</div>' + d.triadMissing.map(a=>
       '<div class="material-item" data-ho-kind="' + a.g.kind + '" data-ho-id="' + a.x.id + '" style="cursor:pointer; border-left:5px solid var(--orange);"><div class="material-item-top"><div class="material-item-name">' + a.g.label + '　' + nameOf(a.g, a.x) + '</div></div>' +
@@ -13640,7 +13851,7 @@ function renderHalalOverview(){
   if(d.certAlerts.length){
     html += '<div class="section-label" style="color:var(--red);">⚠ 清真證書要注意</div>' + d.certAlerts.map(a=>
       '<div class="material-item" data-ho-kind="' + a.g.kind + '" data-ho-id="' + a.x.id + '" style="cursor:pointer; border-left:5px solid ' + a.hs.color + ';"><div class="material-item-top"><div class="material-item-name">' + a.g.label + '　' + nameOf(a.g, a.x) + '</div></div>' +
-      '<div class="material-item-meta"><b style="color:' + a.hs.color + ';">' + a.hs.text + '</b>' + (a.x.halalBody ? '　' + escapeHtml(a.x.halalBody) : '') + '</div></div>').join('');
+      '<div class="material-item-meta"><b style="color:' + a.hs.color + ';">' + a.hs.text + '</b>' + (a.x.halalBody ? '　〔' + escapeHtml(halalCountryOf(a.x)) + '〕' + escapeHtml(a.x.halalBody) : '') + '</div></div>').join('');
   }
   html += '<div class="section-label">🧾 清真配方檢查</div>' + (d.recipeChecks.length ? d.recipeChecks.map(r=>
     '<div class="material-item" data-ho-recipe="' + r.type + '" data-ho-id="' + r.id + '" style="cursor:pointer; border-left:5px solid ' + (r.bad.length ? 'var(--red)' : 'var(--green)') + ';">' +
@@ -13653,7 +13864,7 @@ function renderHalalOverview(){
     if(!g.items.length){ html += '<div style="font-size:14px; color:var(--ink-dim); margin-bottom:8px;">沒有</div>'; return; }
     html += g.items.map(x=>{ const hs = halalStatus(x); return '<div class="material-item" data-ho-kind="' + g.kind + '" data-ho-id="' + x.id + '" style="cursor:pointer; padding:8px 12px;">' +
       '<div class="material-item-top"><div class="material-item-name" style="font-size:15.5px;">' + nameOf(g, x) + '</div><div style="font-size:13.5px; font-weight:800; color:' + hs.color + '; white-space:nowrap;">' + (hs.level === 'ok' ? '證書到期 ' + escapeHtml(x.halalExpDate) : hs.text) + '</div></div>' +
-      '<div class="material-item-meta">' + (g.kind !== 'finished' ? '製造商 ' + escapeHtml(x.manufacturer || '未填') + '　產地 ' + escapeHtml(x.origin || '未填') : '') + (x.halalBody ? '<br>認證：' + escapeHtml(x.halalBody) : '') + '</div></div>'; }).join('');
+      '<div class="material-item-meta">' + (g.kind !== 'finished' ? '製造商 ' + escapeHtml(x.manufacturer || '未填') + '　產地 ' + escapeHtml(x.origin || '未填') : '') + (x.halalBody ? '<br>認證：〔' + escapeHtml(halalCountryOf(x)) + '〕' + escapeHtml(x.halalBody) : '') + '</div></div>'; }).join('');
   });
   const body = document.getElementById('hoBody');
   body.innerHTML = html;
@@ -13677,7 +13888,7 @@ document.getElementById('btnHoPrint').onclick = ()=>{
   const d = halalOverviewData();
   const esc = escapeHtml;
   const rows = [];
-  d.groups.forEach(g=> g.items.forEach(x=>{ const hs = halalStatus(x); rows.push([g.label.replace(/^\S+ /,''), [x.code, x.halalCode].filter(Boolean).join('／'), g.kind === 'finished' ? (x.product + (x.spec ? ' ' + x.spec : '')) : x.name, g.kind === 'finished' ? '' : (x.manufacturer||''), g.kind === 'finished' ? '' : (x.origin||''), x.halalBody||'', x.halalExpDate||'', hs.level === 'ok' ? '證書有效' : hs.text]); }));
+  d.groups.forEach(g=> g.items.forEach(x=>{ const hs = halalStatus(x); rows.push([g.label.replace(/^\S+ /,''), [x.code, x.halalCode].filter(Boolean).join('／'), g.kind === 'finished' ? (x.product + (x.spec ? ' ' + x.spec : '')) : x.name, g.kind === 'finished' ? '' : (x.manufacturer||''), g.kind === 'finished' ? '' : (x.origin||''), (x.halalBody ? '〔' + halalCountryOf(x) + '〕' + x.halalBody : ''), x.halalNoExpiry ? '無到期日' : (x.halalExpDate||''), (hs.level === 'ok' || hs.level === 'noexp') ? '證書有效' : hs.text]); }));
   const html = '<!doctype html><html><head><meta charset="utf-8"><title>清真品項清單</title><style>' +
     '@page{ size:A4 landscape; margin:10mm; } body{ font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; margin:0; }' +
     'h1{ font-size:18px; margin:0 0 6px; } h2{ font-size:15px; margin:14px 0 6px; } .info{ font-size:13px; margin-bottom:8px; }' +
