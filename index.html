@@ -3150,7 +3150,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-9';
+const APP_VERSION = '2026.12.18-10';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -13587,6 +13587,7 @@ const HALAL_BODIES = [
   { c:'越南', list:['HCA（越南清真認證機構）'] },
   { c:'印度', list:['Jamiat Ulama-i-Hind Halal Trust','Halal India'] },
   { c:'巴基斯坦', list:['JMUIM Halal Pakistan（Jamia Markaz Uloom-e-Islamia Mansoorah，JAKIM 認可）','SANHA Halal Associates Pakistan','PHDA（旁遮普清真發展局 Punjab Halal Development Agency）','International Halal Certification (Pvt) Ltd.','RICA（Renaissance Inspection & Certification Agency）','HCTRS（Halal Certification, Testing and Research Services）','Global Halal Services','PHA（巴基斯坦清真局 Pakistan Halal Authority）'] },
+  { c:'韓國', list:['KMF（韓國伊斯蘭中央會 Korea Muslim Federation，JAKIM 認可）','KHA（韓國清真認證院 Korea Halal Authority）','IHCC（International Halal Certification Center）','KOHAS','Sejong Halal Authority'] },
   { c:'中國', list:[] },
   { c:'阿聯', list:['ESMA／MoIAT（阿聯）'] },
   { c:'沙烏地阿拉伯', list:['SFDA（沙烏地食品藥物管理局）'] },
@@ -13600,7 +13601,7 @@ function guessHalalCountry(body){
   const b = String(body || '');
   if(!b) return '';
   for(const g of HALAL_BODIES){ if(g.list.some(n=> n === b)) return g.c; }
-  const rules = [[/THIDA|台灣|臺灣|CMA|中國回教/i,'台灣'],[/BPJPH|MUI|印尼|indonesia/i,'印尼'],[/JAKIM|馬來|malaysia/i,'馬來西亞'],[/MUIS|新加坡|singapore/i,'新加坡'],[/CICOT|泰國|thai/i,'泰國'],[/越南|vietnam/i,'越南'],[/pakistan|巴基斯坦|JMUIM|mansoora|SANHA|PHDA|punjab|旁遮普|RICA|renaissance|HCTRS|global halal services|PHA\b/i,'巴基斯坦'],[/india|印度|jamiat/i,'印度'],[/ESMA|MoIAT|阿聯|UAE|emirates/i,'阿聯'],[/SFDA|沙烏地|saudi/i,'沙烏地阿拉伯'],[/GIMDES|土耳其|turk/i,'土耳其'],[/IFANCA|ISNA|美國|USA/i,'美國'],[/AFIC|澳洲|austral/i,'澳洲'],[/中國|china/i,'中國']];
+  const rules = [[/THIDA|台灣|臺灣|CMA|中國回教/i,'台灣'],[/BPJPH|MUI|印尼|indonesia/i,'印尼'],[/JAKIM|馬來|malaysia/i,'馬來西亞'],[/MUIS|新加坡|singapore/i,'新加坡'],[/CICOT|泰國|thai/i,'泰國'],[/越南|vietnam/i,'越南'],[/pakistan|巴基斯坦|JMUIM|mansoora|SANHA|PHDA|punjab|旁遮普|RICA|renaissance|HCTRS|global halal services|PHA\b/i,'巴基斯坦'],[/korea|韓國|南韓|KMF|KHA\b|KOHAS|sejong|IHCC/i,'韓國'],[/india|印度|jamiat/i,'印度'],[/ESMA|MoIAT|阿聯|UAE|emirates/i,'阿聯'],[/SFDA|沙烏地|saudi/i,'沙烏地阿拉伯'],[/GIMDES|土耳其|turk/i,'土耳其'],[/IFANCA|ISNA|美國|USA/i,'美國'],[/AFIC|澳洲|austral/i,'澳洲'],[/中國|china/i,'中國']];
   for(const [re, c] of rules){ if(re.test(b)) return c; }
   return '其他';
 }
