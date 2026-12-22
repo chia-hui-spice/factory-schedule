@@ -924,6 +924,7 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   .dup-other{color:var(--ink-dim); font-weight:600; font-size:13.5px;}
   .dup-this{margin-top:4px; color:var(--ink); font-size:16px;}
   .dup-this b{font-size:18px; color:var(--amber);}
+  .qo-hint{margin:2px 0 4px 34px; font-size:13px; color:var(--amber);}
   .ld-need{font-size:15px; font-weight:700; color:var(--amber); line-height:1.6;}
   .ld-repick{margin-left:6px; padding:2px 8px; border-radius:6px; border:1px solid var(--line); background:var(--panel-raised); color:var(--ink-dim); cursor:pointer; font-size:12.5px;}
   .cb-ld-note{margin:4px 0 6px; padding:6px 9px; border-radius:8px; background:rgba(240,173,40,0.14); color:var(--amber); font-weight:700; font-size:14px;}
@@ -3150,7 +3151,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.18-10';
+const APP_VERSION = '2026.12.22-1';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -9387,7 +9388,7 @@ document.getElementById('qoPickOk').onclick = async ()=>{
   picked.forEach(h=>{
     const it = h.last;
     // 數量留空，請逐項確認（欄位會提示上次的數量）
-    qoRows.push({ product: h.product, spec: h.spec, qty: '', lastQty: h.lastQty, origin: it.origin || '', productionZones: (it.productionZones || []).slice(), needsIrradiation: irrAll || !!it.needsIrradiation, irradiationDestination: it.irradiationDestination || '', vendorDirect: !!it.vendorDirect, boxCode: it.boxCode || '' });
+    qoRows.push({ product: h.product, spec: h.spec, qty: '', lastQty: h.lastQty, origin: it.origin || '', productionZones: (it.productionZones || []).slice(), needsIrradiation: irrAll, irradiationDestination: '', vendorDirect: !!it.vendorDirect, boxCode: '', lastIrr: !!it.needsIrradiation, lastBox: it.boxCode || '' }); // 照射、箱子 code 不跟著上次帶入，要打單人員自己勾、自己打
   });
   qoRows.push(qoBlankRow());
   const first = picked[0].last || {};
@@ -9407,7 +9408,7 @@ async function qoCopyOrder(orderId){
     if(!ok) return;
   }
   const items = qoItemsOfOrder(o);
-  qoRows = items.map(it=>({ product: it.product||'', spec: it.spec||'', qty: it.qty||'', origin: it.origin||'', productionZones: (it.productionZones||[]).slice(), needsIrradiation: !!it.needsIrradiation, irradiationDestination: it.irradiationDestination||'', vendorDirect: !!it.vendorDirect, boxCode: it.boxCode||'' }));
+  qoRows = items.map(it=>({ product: it.product||'', spec: it.spec||'', qty: it.qty||'', origin: it.origin||'', productionZones: (it.productionZones||[]).slice(), needsIrradiation: false, irradiationDestination: '', vendorDirect: !!it.vendorDirect, boxCode: '', lastIrr: !!it.needsIrradiation, lastBox: it.boxCode||'' }));
   qoRows.push(qoBlankRow());
   const first = items[0] || {};
   if(!document.getElementById('qoCoa').value && first.coa) document.getElementById('qoCoa').value = first.coa;
@@ -9438,7 +9439,8 @@ function renderQoRows(){
         '<datalist id="qoSpec' + i + '">' + qoSpecOptionsHtml(r.product) + '</datalist>' +
         '<input type="number" class="qoQty" inputmode="numeric" placeholder="' + (r.lastQty !== undefined && r.lastQty !== '' ? '上次 ' + escapeHtml(String(r.lastQty)) : '數量') + '" value="' + escapeHtml(String(r.qty)) + '" style="flex:0.8; font-weight:800;' + (r.product && !r.qty && r.lastQty !== undefined ? ' border-color:var(--amber);' : '') + '">' +
         '<button type="button" class="qo-mini" data-qo-dup="' + i + '" title="複製這列">⧉</button></div>' +
-      '<div class="qo-line"><div class="qo-no"></div><input type="text" class="qoBox" placeholder="📦 箱子 code（客戶有要求才填）" value="' + escapeHtml(r.boxCode || '') + '" autocomplete="off"' + (r.boxCode ? ' style="border-color:var(--amber); font-weight:800;"' : '') + '></div>' +
+      ((r.lastIrr && !r.needsIrradiation) ? '<div class="qo-hint">☢️ 上次這個品項有照射滅菌，這次要的話請按「☢️ 照射」</div>' : '') +
+      '<div class="qo-line"><div class="qo-no"></div><input type="text" class="qoBox" placeholder="' + (r.lastBox ? '📦 箱子 code（上次：' + escapeHtml(r.lastBox) + '，要的話請自己打）' : '📦 箱子 code（客戶有要求才填）') + '" value="' + escapeHtml(r.boxCode || '') + '" autocomplete="off"' + (r.boxCode ? ' style="border-color:var(--amber); font-weight:800;"' : '') + '></div>' +
     '</div>').join('');
   const rowEls = wrap.querySelectorAll('.qo-row');
   rowEls.forEach(el=>{
@@ -9461,8 +9463,9 @@ function renderQoRows(){
       if(!bx || qoRows[i].boxTouched) return;
       const cust = document.getElementById('qoCustomer').value.trim();
       const v = lastBoxCodeFor(cust, qoRows[i].product, qoRows[i].spec) || lastBoxCodeFor(cust, qoRows[i].product, '');
-      qoRows[i].boxCode = v || ''; bx.value = qoRows[i].boxCode;
-      bx.style.borderColor = v ? 'var(--amber)' : ''; bx.style.fontWeight = v ? '800' : '';
+      // 不自動帶入，只在格子裡提示上次的 code
+      qoRows[i].lastBox = v || '';
+      bx.placeholder = v ? '📦 箱子 code（上次：' + v + '，要的話請自己打）' : '📦 箱子 code（客戶有要求才填）';
     };
     if(bx) bx.addEventListener('input', ()=>{ qoRows[i].boxCode = bx.value.trim(); qoRows[i].boxTouched = true; });
     p.addEventListener('change', autoBox);
@@ -9817,7 +9820,7 @@ function sheetAutoBoxCode(){
   const p = document.getElementById('fProduct').value.trim();
   let sp = ''; try{ sp = getPickerValue('fSpec', 'fSpecCustom') || ''; }catch(e){}
   const v = lastBoxCodeFor(cust.trim(), p, sp) || lastBoxCodeFor(cust.trim(), p, '');
-  bc.value = v || '';
+  bc.placeholder = v ? '上次：' + v + '（要的話請自己打）' : '例如 CTN-A0123'; // 不自動帶入
 }
 document.getElementById('fBoxCode').addEventListener('input', ()=>{ document.getElementById('fBoxCode').dataset.touched = '1'; });
 function updateSheetProductCode(){
