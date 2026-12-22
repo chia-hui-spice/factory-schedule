@@ -911,6 +911,11 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   .ho-country{border:1.5px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--panel-raised); font-size:14px; line-height:1.6;}
   .ho-country > b{display:block; color:var(--teal); font-size:15px; margin-bottom:2px;}
   .ho-country span{color:var(--ink-dim);}
+  .dly-dl{display:flex; gap:8px; margin-top:8px;} .dly-dl .bl-btn{flex:1; font-size:15.5px; padding:10px;}
+  .dly-auto{margin-top:14px; padding:12px; border-radius:12px; border:1.5px dashed var(--line);}
+  .dly-auto-grid{display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:14.5px; margin:6px 0;}
+  .dly-auto-grid label{display:flex; align-items:center; gap:6px;}
+  .dly-auto-note{font-size:13px; color:var(--ink-dim); line-height:1.65; margin-top:6px;}
   .dly-row{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:8px;}
   .dly-row label{flex:1 1 180px; display:flex; flex-direction:column; gap:4px; font-size:14px; color:var(--ink-dim);}
   .dly-row select, .dly-row input{font-size:16px; padding:9px 10px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);}
@@ -1574,6 +1579,26 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
       <label class="dly-cb"><input type="checkbox" id="dlyNoCancel" checked> 不印已取消的品項</label>
       <div id="dlyPreview"></div>
       <button type="button" id="dlyPrint" class="bl-btn" style="border-color:var(--green); color:var(--green); background:rgba(46,204,113,0.10); font-size:17px; padding:12px; margin-top:8px;">🖨 列印每日訂單表</button>
+      <div class="dly-dl">
+        <button type="button" id="dlyPdf" class="bl-btn">⬇ 下載 PDF</button>
+        <button type="button" id="dlyXlsx" class="bl-btn">⬇ 下載 Excel</button>
+      </div>
+      <div class="dly-auto">
+        <label class="dly-cb" style="font-size:15.5px; color:var(--ink); font-weight:800;"><input type="checkbox" id="dlyAutoOn"> 💾 這台電腦每天自動存檔</label>
+        <div id="dlyAutoOpts" style="display:none;">
+          <div class="dly-row" style="align-items:center;">
+            <label style="flex:0 0 auto;">每天幾點存<input type="time" id="dlyAutoTime" value="17:30"></label>
+          </div>
+          <div class="dly-auto-grid">
+            <label><input type="checkbox" id="dlyAutoCreated" checked> 📝 每日訂單表（下單日）</label>
+            <label><input type="checkbox" id="dlyAutoShipped" checked> 🚚 每日出貨確認表</label>
+            <label><input type="checkbox" id="dlyAutoPdf" checked> PDF</label>
+            <label><input type="checkbox" id="dlyAutoXlsx" checked> Excel</label>
+          </div>
+          <div class="dly-auto-note">・時間到了，這台電腦會把<b>當天</b>的檔案自動存到「下載」資料夾（檔名例如「每日訂單表_2026-12-22.pdf」）。<br>・排程板要<b>開著</b>才會存；那時沒開，下次打開會自動補存（最多補 7 天）。<br>・當天沒有訂單／沒有出貨就不會存檔。<br>・建議只在<b>辦公室一台電腦</b>開啟，避免重複存。第一次 Chrome 可能會問「允許下載多個檔案」，請按允許。</div>
+          <div id="dlyAutoLast" class="dly-auto-note" style="color:var(--teal);"></div>
+        </div>
+      </div>
     </div>
 
     <div class="report-tab-panel" id="reportPanelCustomers" style="display:none;">
@@ -3151,7 +3176,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.22-1';
+const APP_VERSION = '2026.12.22-2';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -10743,10 +10768,11 @@ function dailyRange(){
   return [a, b];
 }
 // 回傳 [{ day, rows:[{order, item}] }]
-function dailyData(){
-  const basis = document.getElementById('dlyBasis').value;
-  const noCancel = document.getElementById('dlyNoCancel').checked;
-  const [a, b] = dailyRange();
+function dailyData(opts){
+  opts = opts || {};
+  const basis = opts.basis || document.getElementById('dlyBasis').value;
+  const noCancel = opts.noCancel !== undefined ? opts.noCancel : document.getElementById('dlyNoCancel').checked;
+  const [a, b] = opts.from ? [opts.from, opts.to || opts.from] : dailyRange();
   const map = new Map();
   historyOrders().forEach(o=>{
     const cday = ymdLocal(orderCreatedDate(o));
@@ -10782,12 +10808,13 @@ function renderDailyPreview(){
   const btn = document.getElementById('dlyPrint'); btn.disabled = !nItems;
   btn.textContent = document.getElementById('dlyBasis').value === 'shipped' ? '🖨 列印每日出貨確認表' : '🖨 列印每日訂單表';
 }
-function printDailyOrders(){
-  const d = dailyData(); if(!d.length){ showToast('這段期間沒有訂單'); return; }
-  const basis = document.getElementById('dlyBasis').value;
+function printDailyOrders(opts){
+  opts = (opts && opts.basis) ? opts : {};
+  const d = opts.d || dailyData(); if(!d.length){ if(!opts.returnHtml) showToast('這段期間沒有訂單'); return ''; }
+  const basis = opts.basis || document.getElementById('dlyBasis').value;
   const basisText = { created:'下單日', shipped:'出貨日', due:'預計出貨日' }[basis];
-  const portrait = (document.getElementById('dlyOrient') || {}).value !== 'landscape';
-  try{ localStorage.setItem('dlyOrient', portrait ? 'portrait' : 'landscape'); }catch(e){}
+  const portrait = opts.portrait !== undefined ? opts.portrait : (document.getElementById('dlyOrient') || {}).value !== 'landscape';
+  if(!opts.returnHtml){ try{ localStorage.setItem('dlyOrient', portrait ? 'portrait' : 'landscape'); }catch(e){} }
   const esc = escapeHtml;
   const wk = '日一二三四五六';
   const sd = (s)=> s ? String(s).slice(5,10).replace('-','/') : '';
@@ -10860,7 +10887,7 @@ function printDailyOrders(){
         : '<col style="width:3%"><col style="width:15%"><col style="width:9%"><col style="width:18%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:8%">') + '</colgroup><thead><tr><th>#</th><th>客戶／訂單編號</th><th>料號</th><th>品名／規格</th><th>數量</th><th>預計出貨</th><th>COA</th><th>批號</th><th>備註</th><th>目前狀態</th></tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="sign"><div>製表：</div><div>主管確認：</div><div>列印時間：' + (function(){ const n = new Date(); return ymdLocal(n).replace(/-/g,'/') + ' ' + String(n.getHours()).padStart(2,'0') + ':' + String(n.getMinutes()).padStart(2,'0'); })() + '</div></div></section>';
   });
-  const [a, b] = dailyRange();
+  const [a, b] = opts.from ? [opts.from, opts.to || opts.from] : dailyRange();
   const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + (shipMode ? '每日出貨確認表 ' : '每日訂單表 ') + a + (a !== b ? '～' + b : '') + '</title><style>' +
     '@page{ size:A4 ' + (portrait ? 'portrait' : 'landscape') + '; margin:9mm; } body{ font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; color:#000; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
     (portrait ? 'table{ font-size:11px !important; } th{ font-size:10.5px !important; } th,td{ padding:3px 3px !important; } .sub{ font-size:9.5px !important; } .code,.note{ font-size:10px !important; } h1{ font-size:20px !important; } .day{ font-size:19px !important; }' : '') +
@@ -10874,15 +10901,147 @@ function printDailyOrders(){
     'tr.cx td{ color:#777; text-decoration:line-through; } tr.cx td[rowspan]{ text-decoration:none; }' +
     '.sign{ display:flex; gap:30px; margin-top:14px; font-size:13px; } .sign div{ flex:1; border-bottom:1px solid #000; padding-bottom:16px; } .sign div:last-child{ flex:0 0 auto; border:none; color:#444; }' +
     '.btn{ margin:8px 0; padding:8px 16px; font-size:15px; } @media print{ .btn{ display:none; } }' +
-    '</style></head><body><button class="btn" onclick="window.print()">🖨 列印／另存 PDF</button>' + pages.join('') +
-    '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 300); };<\/script></body></html>';
+    (opts.returnHtml ? '.pg{ padding:0; } ' : '') +
+    '</style></head><body>' + (opts.returnHtml ? '' : '<button class="btn" onclick="window.print()">🖨 列印／另存 PDF</button>') + pages.join('') +
+    (opts.returnHtml ? '' : '<script>window.onload=function(){ setTimeout(function(){ window.print(); }, 300); };<\/script>') + '</body></html>';
+  if(opts.returnHtml) return html;
   const w = window.open('', '_blank');
   if(!w){ showToast('瀏覽器擋住了列印視窗，請允許彈出視窗後再試一次'); return; }
   w.document.open(); w.document.write(html); w.document.close();
 }
 ['dlyBasis','dlyFrom','dlyTo','dlyNoCancel'].forEach(id=> document.getElementById(id).addEventListener('change', renderDailyPreview));
 try{ const o = localStorage.getItem('dlyOrient'); if(o) document.getElementById('dlyOrient').value = o; }catch(e){}
-document.getElementById('dlyPrint').onclick = printDailyOrders;
+document.getElementById('dlyPrint').onclick = ()=> printDailyOrders();
+// ---- 下載 Excel／PDF ----
+const DLY_SM = { today:'寄貨', tomorrow:'送貨', pickup:'自取' };
+function dailyFileBase(basis, a, b){ return (basis === 'shipped' ? '每日出貨確認表' : basis === 'due' ? '預計出貨訂單表' : '每日訂單表') + '_' + a + (b && b !== a ? '～' + b : ''); }
+function downloadBlob(blob, name){
+  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+function dailyExcelBlob(d, basis){
+  if(typeof XLSX === 'undefined') throw new Error('Excel 元件還沒載入');
+  const rows = [];
+  const tm = (t)=>{ if(!t) return ''; const x = new Date(t); return String(x.getHours()).padStart(2,'0') + ':' + String(x.getMinutes()).padStart(2,'0'); };
+  d.forEach(x=> x.rows.forEach(r=>{
+    const o = r.order, it = r.item, ct = orderCreatedDate(o);
+    if(basis === 'shipped'){
+      rows.push({ '確認出貨日': x.day, '出貨方式': DLY_SM[it.shipMethod] || '', '訂單編號': o.orderNo || '', '客戶': o.customer || '', '料號': itemCodeText(it) || '', '品名': it.product || '', '規格': it.spec || '',
+        '訂購數量': Number(it.qty) || it.qty || '', '實際出貨': Number(shipQtyOf(it)) || shipQtyOf(it) || '', '單位': orderUnit(it), '批號': it.productBatchNo || '', '製造日期': it.productMfgDate || '', '有效日期': it.productExpDate || '',
+        'COA': it.coa || '', '確認人': it.qcBy || '', '確認時間': tm(it.qcAt), '放行人': it.releaseBy || '', '備註': it.note || '' });
+    }else{
+      rows.push({ [basis === 'due' ? '預計出貨日' : '下單日']: x.day, '訂單編號': o.orderNo || '', '客戶': o.customer || '', '下單時間': ct ? ymdLocal(ct) + ' ' + tm(ct.getTime()) : '', '填寫人': it.filledBy || '',
+        '料號': itemCodeText(it) || '', '品名': it.product || '', '規格': it.spec || '', '數量': Number(it.qty) || it.qty || '', '單位': orderUnit(it), '預計出貨': it.due || '', 'COA': it.coa || '',
+        '照射滅菌': it.needsIrradiation ? '要' : '', '箱子code': it.boxCode || '', '批號': it.productBatchNo || '', '備註': it.note || '', '目前狀態': it.status === 'cancelled' ? '已取消' : (STATUS_LABEL[it.status] || '') });
+    }
+  }));
+  if(basis === 'shipped'){ const ord = { '寄貨':0, '送貨':1, '自取':2, '':3 }; rows.sort((p, q)=> p['確認出貨日'].localeCompare(q['確認出貨日']) || (ord[p['出貨方式']] - ord[q['出貨方式']])); }
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ '說明':'這段期間沒有資料' }]);
+  const keys = Object.keys(rows[0] || { '說明':'' });
+  ws['!cols'] = keys.map(k=> ({ wch: Math.min(40, Math.max(6, k.length * 2 + 2, ...rows.map(r=> String(r[k] == null ? '' : r[k]).length * 1.6))) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, basis === 'shipped' ? '出貨確認' : '訂單');
+  const out = XLSX.write(wb, { bookType:'xlsx', type:'array' });
+  return new Blob([out], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+// PDF：在看不見的小視窗裡排版，用 html2pdf 直接轉成 PDF 檔（不用按列印）
+function dailyPdfBlob(html, portrait){
+  return new Promise((resolve, reject)=>{
+    const ifr = document.createElement('iframe');
+    ifr.style.cssText = 'position:fixed; left:-12000px; top:0; width:' + (portrait ? 760 : 1090) + 'px; height:1200px; border:0; visibility:hidden;';
+    document.body.appendChild(ifr);
+    const done = (fn, v)=>{ setTimeout(()=> ifr.remove(), 500); fn(v); };
+    const timer = setTimeout(()=> done(reject, new Error('PDF 產生逾時')), 60000);
+    window.__dlyPdfCb = (err, blob)=>{ clearTimeout(timer); if(err) done(reject, new Error(err)); else done(resolve, blob); };
+    const inject = '<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script>' +
+      '<script>window.addEventListener("load", function(){ setTimeout(function(){ try{ html2pdf().set({ margin:9, filename:"x.pdf", image:{ type:"jpeg", quality:0.95 }, html2canvas:{ scale:2, useCORS:true, backgroundColor:"#ffffff" }, jsPDF:{ unit:"mm", format:"a4", orientation:"' + (portrait ? 'portrait' : 'landscape') + '" }, pagebreak:{ mode:["css","legacy"], avoid:"tr" } }).from(document.body).outputPdf("blob").then(function(b){ parent.__dlyPdfCb(null, b); }).catch(function(e){ parent.__dlyPdfCb(String(e && e.message || e)); }); }catch(e){ parent.__dlyPdfCb(String(e && e.message || e)); } }, 300); });<\/script>';
+    const doc = ifr.contentWindow.document; doc.open(); doc.write(html.replace('</body>', inject + '</body>')); doc.close();
+  });
+}
+async function downloadDailyFiles(kind, opts){
+  opts = opts || {};
+  const basis = opts.basis || document.getElementById('dlyBasis').value;
+  const d = dailyData(opts.from ? { basis, from: opts.from, to: opts.to, noCancel: true } : undefined);
+  const [a, b] = opts.from ? [opts.from, opts.to || opts.from] : dailyRange();
+  if(!d.length){ if(!opts.silent) showToast('這段期間沒有資料'); return false; }
+  const base = dailyFileBase(basis, a, b);
+  if(kind === 'xlsx' || kind === 'both') downloadBlob(dailyExcelBlob(d, basis), base + '.xlsx');
+  if(kind === 'pdf' || kind === 'both'){
+    const portrait = opts.portrait !== undefined ? opts.portrait : (document.getElementById('dlyOrient') || {}).value !== 'landscape';
+    const html = printDailyOrders({ d, basis, portrait, from: a, to: b, returnHtml: true });
+    if(kind === 'both') await new Promise(r=> setTimeout(r, 800));
+    const blob = await dailyPdfBlob(html, portrait);
+    downloadBlob(blob, base + '.pdf');
+  }
+  return true;
+}
+document.getElementById('dlyXlsx').onclick = ()=>{ try{ downloadDailyFiles('xlsx'); }catch(e){ console.error(e); showToast('Excel 下載失敗：' + e.message); } };
+document.getElementById('dlyPdf').onclick = async ()=>{
+  const b = document.getElementById('dlyPdf'); b.disabled = true; const t = b.textContent; b.textContent = 'PDF 產生中…';
+  try{ await downloadDailyFiles('pdf'); }catch(e){ console.error(e); showToast('PDF 產生失敗，請改用「列印 → 另存為 PDF」'); }
+  finally{ b.disabled = false; b.textContent = t; }
+};
+// ---- 💾 這台電腦每天自動存檔 ----
+function dlyAutoCfg(){ try{ return JSON.parse(localStorage.getItem('dlyAuto') || 'null') || {}; }catch(e){ return {}; } }
+function dlyAutoSaveCfg(c){ try{ localStorage.setItem('dlyAuto', JSON.stringify(c)); }catch(e){} }
+function dlyAutoRenderUi(){
+  const c = dlyAutoCfg();
+  document.getElementById('dlyAutoOn').checked = !!c.on;
+  document.getElementById('dlyAutoTime').value = c.time || '17:30';
+  document.getElementById('dlyAutoCreated').checked = c.created !== false;
+  document.getElementById('dlyAutoShipped').checked = c.shipped !== false;
+  document.getElementById('dlyAutoPdf').checked = c.pdf !== false;
+  document.getElementById('dlyAutoXlsx').checked = c.xlsx !== false;
+  document.getElementById('dlyAutoOpts').style.display = c.on ? '' : 'none';
+  document.getElementById('dlyAutoLast').textContent = c.last ? '上次自動存檔：' + c.last.replace(/-/g,'/') + (c.lastAt ? '（' + new Date(c.lastAt).toLocaleString('zh-TW', { hour12:false }) + '）' : '') : '還沒自動存過';
+}
+['dlyAutoOn','dlyAutoTime','dlyAutoCreated','dlyAutoShipped','dlyAutoPdf','dlyAutoXlsx'].forEach(id=> document.getElementById(id).addEventListener('change', ()=>{
+  const c = dlyAutoCfg();
+  const wasOn = !!c.on;
+  c.on = document.getElementById('dlyAutoOn').checked;
+  c.time = document.getElementById('dlyAutoTime').value || '17:30';
+  c.created = document.getElementById('dlyAutoCreated').checked; c.shipped = document.getElementById('dlyAutoShipped').checked;
+  c.pdf = document.getElementById('dlyAutoPdf').checked; c.xlsx = document.getElementById('dlyAutoXlsx').checked;
+  if(c.on && !wasOn && !c.last){ const y = new Date(); y.setDate(y.getDate() - 1); c.last = ymdLocal(y); } // 從今天開始自動存
+  dlyAutoSaveCfg(c); dlyAutoRenderUi();
+  if(c.on && !wasOn) showToast('已開啟：這台電腦每天 ' + c.time + ' 自動存檔（排程板要開著）');
+}));
+let dlyAutoRunning = false;
+async function dlyAutoTick(){
+  const c = dlyAutoCfg(); if(!c.on || dlyAutoRunning) return;
+  if(!orders || !orders.length) return;
+  const now = new Date(), today = ymdLocal(now);
+  const [hh, mm] = String(c.time || '17:30').split(':').map(Number);
+  const pastTime = now.getHours() * 60 + now.getMinutes() >= (hh || 0) * 60 + (mm || 0);
+  const lastTarget = pastTime ? today : (function(){ const y = new Date(now); y.setDate(y.getDate() - 1); return ymdLocal(y); })();
+  let last = c.last;
+  if(!last){ const y = new Date(now); y.setDate(y.getDate() - 1); last = ymdLocal(y); }
+  if(last >= lastTarget) return;
+  dlyAutoRunning = true;
+  try{
+    const days = []; const t = new Date(last + 'T12:00:00'); t.setDate(t.getDate() + 1);
+    while(ymdLocal(t) <= lastTarget && days.length < 7){ days.push(ymdLocal(t)); t.setDate(t.getDate() + 1); }
+    let files = 0;
+    for(const day of days){
+      for(const basis of ['created','shipped']){
+        if(basis === 'created' && c.created === false) continue;
+        if(basis === 'shipped' && c.shipped === false) continue;
+        const kind = (c.pdf !== false && c.xlsx !== false) ? 'both' : c.pdf !== false ? 'pdf' : c.xlsx !== false ? 'xlsx' : '';
+        if(!kind) continue;
+        try{ if(await downloadDailyFiles(kind, { basis, from: day, to: day, silent: true, portrait: (localStorage.getItem('dlyOrient') || 'portrait') !== 'landscape' })) files += (kind === 'both' ? 2 : 1); }
+        catch(e){ console.error('auto save', day, basis, e); }
+        await new Promise(r=> setTimeout(r, 1500));
+      }
+      const c2 = dlyAutoCfg(); c2.last = day; c2.lastAt = Date.now(); dlyAutoSaveCfg(c2);
+    }
+    if(files) showToast('💾 已自動存檔 ' + files + ' 個檔案（' + days.map(x=> x.slice(5).replace('-','/')).join('、') + '）到「下載」資料夾');
+    try{ dlyAutoRenderUi(); }catch(e){}
+  }finally{ dlyAutoRunning = false; }
+}
+try{ dlyAutoRenderUi(); }catch(e){}
+setTimeout(dlyAutoTick, 20000);
+setInterval(dlyAutoTick, 60000);
 document.querySelector('[data-dly-ship]').onclick = ()=>{
   document.getElementById('dlyBasis').value = 'shipped';
   document.getElementById('dlyFrom').value = todayStr(); document.getElementById('dlyTo').value = todayStr();
