@@ -944,6 +944,9 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
   .rp-box.ok .rp-title{color:var(--teal);}
   .rp-sub{font-size:13.5px; color:var(--ink-dim); margin-top:4px; line-height:1.55;}
   .badge.rp-badge{background:rgba(240,173,40,0.16); color:var(--amber); border:1px solid var(--amber);}
+  .ld-max{margin-top:8px; font-size:13.5px; color:var(--ink-dim); display:flex; flex-wrap:wrap; align-items:center; gap:6px;}
+  .ld-max select{font-size:15px; padding:6px 8px; border-radius:8px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);}
+  .cl-lmax{font-size:12.5px; color:var(--amber); max-width:240px;}
   .ld-cap{margin:2px 0 6px; padding:7px 10px; border-radius:8px; background:rgba(229,84,77,0.12); color:var(--red); font-size:14px; font-weight:700; line-height:1.55;}
   .ld-cap b{color:var(--ink);}
   .ld-need{font-size:15px; font-weight:700; color:var(--amber); line-height:1.6;}
@@ -2276,13 +2279,6 @@ body.show-id .id-note.pending{ font-weight:600; opacity:.75; }
         <label class="halal-toggle" style="margin:0;"><input type="checkbox" id="fgRepack"> 📦 分裝品（製造／有效日期照原廠，不自動算）</label>
       </div>
     </div>
-    <div class="row2">
-      <div class="field">
-        <label>🏷 標籤印原料日期時，有效期限最多（月）<span style="font-size:13px; color:var(--ink-dim); font-weight:600;">　例如 48＝最多 4 年；空白＝照原料有效日期</span></label>
-        <input type="number" id="fgLabelMax" inputmode="numeric" min="0" step="1" placeholder="例如 48">
-      </div>
-      <div class="field"></div>
-    </div>
     <div class="halal-box">
       <label class="halal-toggle"><input type="checkbox" id="fgHalal"> 🕌 清真產品（配方只能用清真材料）</label>
       <div id="fgHalalFields" style="display:none; margin-top:8px;">
@@ -3205,7 +3201,7 @@ function shipMethodFullLabel(item){
 const ADMIN_EMAILS = ['mhsieh@chia-hui.com.tw', 'ktt@chia-hui.com.tw', 'chia-hui@chia-hui.com.tw'];
 // 刪除訂單／品項的權限：管理者一定可以；其他帳號要在「權限管理」勾「可以刪除訂單」才可以
  // ---- 📱 版本檢查：每台裝置回報自己的版本；比雲端記錄的最新版舊，就顯示紅色提醒，而且不能刪除 ----
-const APP_VERSION = '2026.12.25-1';
+const APP_VERSION = '2026.12.25-2';
 let latestAppVersion = '';
 // 版本號用「數字」比大小（不能用文字比：文字比的話 -10 會被當成比 -9 舊）
 function cmpVer(a, b){
@@ -4513,22 +4509,22 @@ async function setCustomerRule(name, patch){
   name = String(name || '').trim(); if(!name) return false;
   const next = Object.assign({}, customerRules);
   const cur = Object.assign({}, next[name] || {}, patch, { by: currentUserEmail || '', at: Date.now() });
-  if(!cur.labelMaterialDate && !String(cur.orderNote || '').trim()) delete next[name]; else next[name] = cur;
+  if(cur.labelMax){ Object.keys(cur.labelMax).forEach(k=>{ if(!Number(cur.labelMax[k])) delete cur.labelMax[k]; }); if(!Object.keys(cur.labelMax).length) delete cur.labelMax; }
+  if(!cur.labelMaterialDate && !String(cur.orderNote || '').trim() && !cur.labelMax) delete next[name]; else next[name] = cur;
   try{ await setDoc(customerRulesDocRef, { map: next }); customerRules = next; return true; }
   catch(e){ console.error(e); showToast('儲存失敗，請檢查網路'); return false; }
 }
 // 這個品項要不要用原料日期印標籤（客戶有設定、或品項上已經填過標籤日期）
 function itemUsesMaterialDate(order, item){ return !item.vendorDirect && (custUsesMaterialDate(order && order.customer) || !!(item.labelMfgDate || item.labelExpDate)); }
 // 標籤日期＝原料日期（自動，不用另外打）：只有一組原料日期就直接用；好幾組不一樣的要選一組
-// 成品資料「印原料日期時，標籤有效期限最多幾個月」（沒設＝照原料有效日期）
-function explicitShelfLife(item){
-  const fs = (finishedGoods || []).filter(f=> f.product === item.product);
-  const f = fs.find(x=> (x.spec || '') === (item.spec || '') && x.labelMaxMonths) || fs.find(x=> x.labelMaxMonths);
-  return f ? Number(f.labelMaxMonths) || 0 : 0;
+// 某位客戶的某個品項：標籤有效期限最多幾個月（存在 customerRules[客戶].labelMax[品名]）
+function custLabelMax(customer, product){
+  const r = customerRules[String(customer || '').trim()];
+  return (r && r.labelMax && Number(r.labelMax[String(product || '').trim()])) || 0;
 }
-// 標籤有效日期不能超過這個產品的保存期限：原料有效日期 跟 原料製造日期＋保存期限 取比較早的
-function capLabelExp(item, d){
-  const m = explicitShelfLife(item);
+// 標籤有效日期：原料有效日期 跟 原料製造日期＋最多幾個月 取比較早的
+function capLabelExp(order, item, d){
+  const m = custLabelMax(order && order.customer, item.product);
   if(!m || !d.mfg) return d;
   const cap = shelfLifeExpDate(d.mfg, m);
   if(cap && (!d.exp || cap < d.exp)) return Object.assign({}, d, { exp: cap, rawExp: d.exp, capMonths: m });
@@ -4536,10 +4532,10 @@ function capLabelExp(item, d){
 }
 function labelDateFor(order, item){
   const cands = materialDateCandidates(item);
-  if(cands.length === 1) return capLabelExp(item, { mfg: cands[0].mfgDate, exp: cands[0].expDate, src: cands[0], cands });
+  if(cands.length === 1) return capLabelExp(order, item, { mfg: cands[0].mfgDate, exp: cands[0].expDate, src: cands[0], cands });
   if(cands.length > 1){
     const c = cands.find(x=> (x.mfgDate + '|' + x.expDate) === item.labelPick);
-    return c ? capLabelExp(item, { mfg: c.mfgDate, exp: c.expDate, src: c, cands }) : { need: 'pick', cands };
+    return c ? capLabelExp(order, item, { mfg: c.mfgDate, exp: c.expDate, src: c, cands }) : { need: 'pick', cands };
   }
   if(item.labelMfgDate || item.labelExpDate) return { mfg: item.labelMfgDate || '', exp: item.labelExpDate || '', cands };
   return { need: 'none', cands };
@@ -4583,14 +4579,32 @@ function labelDateBoxHtml(order, item){
       d.cands.map(c=> '<button type="button" class="ld-use" ' + ids + ' data-ld-m="' + escapeHtml(c.mfgDate) + '" data-ld-e="' + escapeHtml(c.expDate) + '">' + escapeHtml((c.name ? c.name + ' ' : '') + (c.batchNo || '')) + '<small>製 ' + escapeHtml(c.mfgDate || '－') + '／效 ' + escapeHtml(c.expDate || '－') + '</small></button>').join('') + '</div>';
   }else{
     body = '<div class="ld-print">標籤請印 ➜ 製造 <b>' + fmtD(d.mfg) + '</b>　有效 <b>' + fmtD(d.exp) + '</b></div>' +
-      (d.capMonths ? '<div class="ld-cap">⚠ 原料有效日期是 ' + fmtD(d.rawExp) + '，但這個產品標籤有效期限最多 <b>' + (d.capMonths % 12 === 0 ? (d.capMonths / 12) + ' 年' : d.capMonths + ' 個月') + '</b>，標籤有效日期改印「原料製造日＋' + (d.capMonths % 12 === 0 ? (d.capMonths / 12) + ' 年' : d.capMonths + ' 個月') + '」＝ <b>' + fmtD(d.exp) + '</b></div>' : '') +
-      '<div class="ld-hint">＝原料' + (d.src ? ' ' + escapeHtml((d.src.name ? d.src.name + ' ' : '') + (d.src.batchNo || '')) : '') + ' 的日期' + (d.capMonths ? '（有效日期依產品設定縮短）' : '') + '，自動帶入，不用另外打。' +
+      (d.capMonths ? '<div class="ld-cap">⚠ 原料有效日期是 ' + fmtD(d.rawExp) + '，但這個客戶的這個品項標籤有效期限最多 <b>' + (d.capMonths % 12 === 0 ? (d.capMonths / 12) + ' 年' : d.capMonths + ' 個月') + '</b>，標籤有效日期改印「原料製造日＋' + (d.capMonths % 12 === 0 ? (d.capMonths / 12) + ' 年' : d.capMonths + ' 個月') + '」＝ <b>' + fmtD(d.exp) + '</b></div>' : '') +
+      '<div class="ld-hint">＝原料' + (d.src ? ' ' + escapeHtml((d.src.name ? d.src.name + ' ' : '') + (d.src.batchNo || '')) : '') + ' 的日期' + (d.capMonths ? '（有效日期依客戶品項設定縮短）' : '') + '，自動帶入，不用另外打。' +
       (d.cands.length > 1 ? ' <button type="button" class="ld-repick" ' + ids + '>換一批</button>' : '') + '</div>';
   }
-  return '<div class="ld-box' + (d.need ? '' : ' ok') + '"><div class="ld-title">🏷 這個客戶的標籤印「原料」日期</div>' + body +
+  const curMax = custLabelMax(order.customer, item.product);
+  const maxOpts = [[0,'照原料有效日期'],[12,'最多 1 年'],[18,'最多 1 年半'],[24,'最多 2 年'],[36,'最多 3 年'],[48,'最多 4 年'],[60,'最多 5 年']];
+  if(curMax && !maxOpts.some(o=> o[0] === curMax)) maxOpts.push([curMax, '最多 ' + curMax + ' 個月']);
+  const maxSel = '<div class="ld-max">「' + escapeHtml(order.customer || '') + '」的「' + escapeHtml(item.product || '') + '」標籤有效期限：<select class="ld-max-sel" data-ldmax-cust="' + escapeHtml(order.customer || '') + '" data-ldmax-prod="' + escapeHtml(item.product || '') + '">' +
+    maxOpts.map(o=> '<option value="' + o[0] + '"' + (o[0] === curMax ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '<option value="custom">自訂月數…</option></select></div>';
+  return '<div class="ld-box' + (d.need ? '' : ' ok') + '"><div class="ld-title">🏷 這個客戶的標籤印「原料」日期</div>' + body + maxSel +
     (internalDateLooksLikeMaterial(order, item) ? '<div class="ld-wrong">⚠ 上面的「廠內製造日期」' + escapeHtml(item.productMfgDate.replace(/-/g,'/')) + ' 跟原料日期一樣，好像打錯了！<br>廠內製造日期要填<b>我們烘烤、過篩的日期</b>。</div>' : '') +
   '</div>';
 }
+document.addEventListener('change', async (e)=>{
+  const sel = e.target; if(!sel || !sel.classList || !sel.classList.contains('ld-max-sel')) return;
+  const cust = sel.dataset.ldmaxCust, prod = sel.dataset.ldmaxProd;
+  let v = sel.value;
+  if(v === 'custom'){ const t = prompt('「' + cust + '」的「' + prod + '」標籤有效期限最多幾個月？（例如 42）', ''); if(t === null){ render(); return; } v = String(Math.max(0, parseInt(t, 10) || 0)); }
+  const months = Number(v) || 0;
+  const r = customerRules[String(cust).trim()] || {};
+  const lm = Object.assign({}, r.labelMax || {}); if(months) lm[prod] = months; else delete lm[prod];
+  if(await setCustomerRule(cust, { labelMaterialDate: custUsesMaterialDate(cust), orderNote: custOrderNote(cust), labelMax: lm })){
+    showToast(months ? '已設定：「' + cust + '」的「' + prod + '」標籤有效期限最多 ' + (months % 12 === 0 ? months / 12 + ' 年' : months + ' 個月') + '（以後的單都適用）' : '已改回：照原料有效日期');
+  }
+  render();
+});
 async function saveLabelDates(oid, iid, patch){
   const order = orders.find(o=> o.id === oid); const item = order && order.items.find(i=> i.id === iid);
   if(!item) return;
@@ -11257,6 +11271,7 @@ function renderCustomerList(){
       '<div class="cl-main"><div class="cl-name">' + escapeHtml(h.name) + (dup ? ' <span class="cl-dup">⚠ 有相似寫法</span>' : '') + (h.active ? ' <span class="cl-active">進行中 ' + h.active + ' 項</span>' : '') + '</div>' +
         '<div class="cl-sub">' + h.count + ' 張訂單・最近 ' + fmt(h.last) + '・第一次 ' + fmt(h.first) + (top ? '<br>常訂：' + top : '') + '</div></div>' +
       '<div class="cl-btns"><button type="button" class="cl-ld' + (custUsesMaterialDate(h.name) ? ' on' : '') + '" data-cl-ld="' + escapeHtml(h.name) + '">🏷 標籤印原料日期：<b>' + (custUsesMaterialDate(h.name) ? '開' : '關') + '</b></button>' +
+      ((customerRules[h.name] && customerRules[h.name].labelMax) ? '<div class="cl-lmax">🏷 標籤有效期限：' + Object.entries(customerRules[h.name].labelMax).map(([p, m])=> escapeHtml(p) + ' 最多 ' + (m % 12 === 0 ? m / 12 + ' 年' : m + ' 個月')).join('、') + '</div>' : '') +
       '<button type="button" class="cl-note' + (custOrderNote(h.name) ? ' on' : '') + '" data-cl-note="' + escapeHtml(h.name) + '">📝 下單提醒' + (custOrderNote(h.name) ? '：<b>' + escapeHtml(custOrderNote(h.name).slice(0, 14)) + (custOrderNote(h.name).length > 14 ? '…' : '') + '</b>' : '') + '</button>' +
       '<button type="button" class="cl-rename" data-cl-name="' + escapeHtml(h.name) + '">✏️ 改名</button></div>' +
     '</div>';
@@ -15092,7 +15107,6 @@ function openFgForm(f){
   document.getElementById('fgUnit').value = f ? (f.unit||'') : '';
   document.getElementById('fgShelfLife').value = (f && f.shelfLifeMonths !== undefined && f.shelfLifeMonths !== null) ? f.shelfLifeMonths : '';
   document.getElementById('fgRepack').checked = !!(f && f.repackOnly);
-  document.getElementById('fgLabelMax').value = (f && f.labelMaxMonths) ? f.labelMaxMonths : '';
   { const bp0 = boxPack(fgFormSpec()); if(bp0) document.getElementById('fgUnit').value = bp0.unit; }
   _fgSpecPrev = fgFormSpec();
   fillHalalBox('fg', f, false);
@@ -15140,10 +15154,10 @@ document.getElementById('btnSaveFg').onclick = async ()=>{
   }
   if(editingFgId){
     const f = finishedGoods.find(x=>x.id===editingFgId);
-    if(f) Object.assign(f, { code, product, spec, unit, batches, shelfLifeMonths: fgShelfLifeInput(), repackOnly: document.getElementById('fgRepack').checked, labelMaxMonths: fgLabelMaxInput() }, hr.data);
+    if(f) Object.assign(f, { code, product, spec, unit, batches, shelfLifeMonths: fgShelfLifeInput(), repackOnly: document.getElementById('fgRepack').checked }, hr.data);
     showToast('已更新成品');
   }else{
-    finishedGoods.push(Object.assign({ id:'fg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7), code, product, spec, unit, batches, shelfLifeMonths: fgShelfLifeInput(), repackOnly: document.getElementById('fgRepack').checked, labelMaxMonths: fgLabelMaxInput() }, hr.data));
+    finishedGoods.push(Object.assign({ id:'fg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7), code, product, spec, unit, batches, shelfLifeMonths: fgShelfLifeInput(), repackOnly: document.getElementById('fgRepack').checked }, hr.data));
     showToast('已新增成品');
   }
   await saveBomData();
@@ -15245,7 +15259,6 @@ function shelfLifeExpDate(mfgDate, months){ return minusOneDay(addMonthsToDate(m
 function semiExpDateFor(sg, mfgDate){ return shelfLifeExpDate(mfgDate, semiShelfLifeMonths(sg)); }
 // ---- 成品有效日期 = 製造日期 + 保存期限（預設 24 個月，算到前一天：2026-11-11 → 2028-11-10）----
 const DEFAULT_FG_SHELF_LIFE_MONTHS = 24;
-function fgLabelMaxInput(){ const v = document.getElementById('fgLabelMax').value.trim(); return v === '' ? null : (Math.max(0, parseInt(v, 10) || 0) || null); }
 function fgShelfLifeInput(){ const v = document.getElementById('fgShelfLife').value.trim(); return v === '' ? null : Math.max(0, parseInt(v, 10) || 0); }
 // 📦 分裝品：製造／有效日期照原廠
 function isRepackItem(item){
